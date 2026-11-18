@@ -336,3 +336,12 @@ input:-webkit-autofill:active {
   -webkit-box-shadow: 0 0 0 40px #333333 inset !important;
   -webkit-text-fill-color: #f4f4f6 !important;
 }
+/* Barre de navigation du bas (petits écrans) : on réserve sa hauteur sous le contenu */
+@media (max-width: 1023.98px) {
+  .zone-sous-nav {
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+  }
+  html[data-nav-mobile='masquee'] .zone-sous-nav {
+    padding-bottom: 0;
+  }
+}

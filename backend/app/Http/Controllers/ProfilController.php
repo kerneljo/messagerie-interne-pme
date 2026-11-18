@@ -26,7 +26,7 @@ class ProfilController extends Controller
             'prenom' => $u->prenom,
             'email' => $u->email,
             'photo_profil' => $u->photo_profil,
-            'photo_url' => $u->photo_profil ? asset('storage/' . $u->photo_profil) : null,
+            'photo_url' => $this->urlPhoto($u->photo_profil),
             'statut_compte' => $u->statut_compte,
             'derniere_connexion' => $u->derniere_connexion?->toIso8601String(),
             'date_creation' => $u->date_creation?->toIso8601String(),
@@ -84,7 +84,7 @@ class ProfilController extends Controller
         return response()->json([
             'message' => 'Photo de profil mise à jour.',
             'photo_profil' => $u->photo_profil,
-            'photo_url' => asset('storage/' . $u->photo_profil),
+            'photo_url' => $this->urlPhoto($chemin),
         ]);
     }
 
@@ -138,7 +138,9 @@ class ProfilController extends Controller
             ], 422);
         }
 
-        $u->mot_de_passe_hash = $data['nouveau_mot_de_passe'];
+        // ✅ Hash::make obligatoire : sans lui, le mot de passe était stocké EN CLAIR
+        // (sauf si un cast 'hashed' existe sur le modèle — voir note plus bas)
+        $u->mot_de_passe_hash = Hash::make($data['nouveau_mot_de_passe']);
         $u->save();
 
         // Nouvel identifiant de session : une session volée avant le changement n'a plus de valeur
@@ -149,5 +151,18 @@ class ProfilController extends Controller
         Audit::log('RESET_MOT_DE_PASSE', $u->matricule, 'Changement par l’utilisateur lui-même');
 
         return response()->json(['message' => 'Mot de passe modifié avec succès.']);
+    }
+
+    /**
+     * URL RELATIVE de la photo de profil (/storage/photos-profil/xxx.jpg).
+     *
+     * asset() produit une URL absolue basée sur APP_URL (http://localhost:8000
+     * en dev) : depuis un téléphone qui accède au site via 192.168.x.x,
+     * "localhost" désignerait le téléphone → photo cassée.
+     * Un chemin relatif passe par le proxy Vite et fonctionne partout.
+     */
+    private function urlPhoto(?string $chemin): ?string
+    {
+        return $chemin ? '/storage/' . ltrim($chemin, '/') : null;
     }
 }

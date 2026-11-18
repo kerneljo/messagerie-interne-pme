@@ -32,7 +32,10 @@ function ecrireEmailMemorise(valeur) {
    Les couleurs passent par les tokens du CSS (slate, blue, action, creme,
    papier) : elles changent automatiquement selon [data-theme].
    Les variantes dark: ne servent que pour le mode sombre ; le mode clair
-   n'est pas modifié. */
+   n'est pas modifié.
+   Mobile : champs compacts (52px), texte 16px (anti-zoom iOS),
+   paddings réduits, zones tactiles ≥ 44px.
+   Desktop (sm: et +) : valeurs originales inchangées. */
 const stylesErreur = {
   attente:
     'border-amber-200 bg-amber-50 text-amber-900 [&_svg]:text-amber-500 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-200 dark:[&_svg]:text-amber-300',
@@ -43,15 +46,16 @@ const stylesErreur = {
 }
 
 const classeChamp = (invalide) =>
-  `h-15 w-full rounded-full border-2 pl-[52px] text-base text-slate-900 outline-none transition-all duration-200 placeholder:text-slate-400 ${
+  `h-[52px] sm:h-15 w-full rounded-full border-2 pl-[46px] sm:pl-[52px] text-[16px] sm:text-base text-slate-900 outline-none transition-all duration-200 placeholder:text-slate-400 ${
     invalide
       ? 'border-red-300 bg-red-50/40 focus:border-red-400 focus:bg-papier focus:ring-4 focus:ring-red-500/10 dark:border-red-400/50 dark:bg-red-400/10'
       : 'border-slate-200 bg-slate-50 hover:border-slate-300 focus:border-action-600 focus:bg-papier focus:ring-4 focus:ring-action-600/15 focus:shadow-md dark:border-slate-300 dark:hover:border-slate-400'
   }`
 
-/* Icône dans un champ : devient bleue quand le champ a le focus */
+/* Icône dans un champ : devient bleue quand le champ a le focus.
+   Mobile : positionnée plus près du bord, taille légèrement réduite. */
 const classeIconeChamp =
-  'pointer-events-none absolute left-6 top-1/2 size-5 -translate-y-1/2 text-slate-400 transition-colors group-focus-within/champ:text-blue-600'
+  'pointer-events-none absolute left-4 sm:left-6 top-1/2 size-[18px] sm:size-5 -translate-y-1/2 text-slate-400 transition-colors group-focus-within/champ:text-blue-600'
 
 /* Fond du panneau (desktop) et de l'en-tête (mobile).
    Clair  : inchangé (bleu pâle).
@@ -201,39 +205,54 @@ export default function Login() {
       {/* ===== Colonne formulaire ===== */}
       <main className="relative flex flex-1 flex-col">
 
-        {/* Bouton mode clair / sombre */}
-        <ThemeToggle className="absolute right-4 top-4 z-20 sm:right-6 sm:top-6" />
+        {/* Bouton mode clair / sombre — desktop uniquement (lg+).
+            Sur mobile/tablette, il est intégré dans le header compact. */}
+        <ThemeToggle className="absolute right-6 top-6 z-20 hidden lg:block" />
 
-        {/* En-tête mobile */}
+        {/* En-tête mobile compact (Option A)
+            Logo à gauche, titre + bouton thème à droite.
+            Gain ~150px vs l'ancien header vertical. */}
         <header
-          className={`relative flex flex-col items-center gap-3 overflow-hidden rounded-bl-[140px] px-6 pb-12 pt-14 text-center text-slate-900 lg:hidden ${degradeHero}`}
+          className={`relative flex items-center gap-3 overflow-hidden rounded-b-[32px] px-5 py-4 text-slate-900 sm:gap-4 sm:rounded-b-[40px] sm:px-6 sm:py-5 lg:hidden ${degradeHero}`}
         >
+          {/* Lueur décorative discrète */}
           <div className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-white/40 blur-2xl dark:hidden" />
-          <Logo taille="petit" />
-          <p className="font-display text-xl font-bold">Fulmar</p>
-          <h2 className="mt-1 font-display text-3xl font-bold tracking-tight">Bon retour</h2>
+
+          {/* Logo */}
+          <div className="relative z-10 flex items-center gap-2.5">
+            <Logo taille="petit" />
+            <span className="font-display text-lg font-bold tracking-tight sm:text-xl">
+              Fulmar
+            </span>
+          </div>
+
+          {/* Titre + bouton thème alignés à droite */}
+          <div className="relative z-10 ml-auto flex items-center gap-2">
+            <ThemeToggle />
+          </div>
         </header>
 
-        <div className="flex flex-1 items-center justify-center px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
+        <div className="flex flex-1 items-center justify-center px-4 py-4 sm:px-6 sm:py-8 lg:px-8 lg:py-12">
 
           {/* CARTE FORMULAIRE
               Clair  : verre dépoli translucide (inchangé).
-              Sombre : opaque, bordure nette et ombre noire pour ressortir. */}
-          <div className="w-full max-w-[580px] rounded-[40px] border border-white/80 bg-papier/70 p-10 shadow-[0_8px_32px_rgba(59,91,219,0.06)] backdrop-blur-xl motion-safe:animate-fade-in-up dark:border-white/15 dark:bg-papier dark:shadow-[0_20px_60px_-15px_rgba(0,0,0,0.6)] sm:p-14">
+              Sombre : opaque, bordure nette et ombre noire pour ressortir.
+              Mobile : padding et radius réduits pour mieux respirer. */}
+          <div className="w-full max-w-[580px] rounded-[28px] border border-white/80 bg-papier/70 p-6 shadow-[0_8px_32px_rgba(59,91,219,0.06)] backdrop-blur-xl motion-safe:animate-fade-in-up dark:border-white/15 dark:bg-papier dark:shadow-[0_20px_60px_-15px_rgba(0,0,0,0.6)] sm:rounded-[40px] sm:p-10 lg:p-14">
 
-            <div className="mb-10">
-              <h1 className="font-display text-4xl font-extrabold tracking-tight text-slate-900 lg:text-[44px] lg:leading-tight">
+            <div className="mb-6 sm:mb-10">
+              <h1 className="font-display text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl lg:text-[44px] lg:leading-tight">
                 Connexion
               </h1>
-              <p className="mt-3 text-[16px] text-slate-600">
+              <p className="mt-2 text-[15px] text-slate-600 sm:mt-3 sm:text-[16px]">
                 Connectez-vous à votre compte pour continuer.
               </p>
             </div>
 
-            <form onSubmit={soumettre} noValidate className="space-y-6">
+            <form onSubmit={soumettre} noValidate className="space-y-4 sm:space-y-6">
 
               {/* E-mail */}
-              <div className="space-y-2">
+              <div className="space-y-1.5 sm:space-y-2">
                 <label htmlFor={idEmail} className="block text-sm font-semibold text-slate-900">
                   Adresse e-mail
                 </label>
@@ -244,22 +263,23 @@ export default function Login() {
                     id={idEmail}
                     type="email"
                     inputMode="email"
+                    enterKeyHint="next"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
                     autoComplete="username"
                     autoCapitalize="none"
                     spellCheck={false}
-                    placeholder="prenom.nom@entreprise.fr"
+                    placeholder="vous@entreprise.fr"
                     aria-invalid={champInvalide || undefined}
                     aria-describedby={erreur ? idErreur : undefined}
-                    className={`${classeChamp(champInvalide)} pr-6`}
+                    className={`${classeChamp(champInvalide)} pr-4 sm:pr-6`}
                   />
                 </div>
               </div>
 
               {/* Mot de passe */}
-              <div className="space-y-2">
+              <div className="space-y-1.5 sm:space-y-2">
                 <label htmlFor={idMdp} className="block text-sm font-semibold text-slate-900">
                   Mot de passe
                 </label>
@@ -269,6 +289,7 @@ export default function Login() {
                     ref={inputMdpRef}
                     id={idMdp}
                     type={voirMdp ? 'text' : 'password'}
+                    enterKeyHint="go"
                     value={motDePasse}
                     onChange={(e) => setMotDePasse(e.target.value)}
                     required
@@ -279,14 +300,14 @@ export default function Login() {
                     placeholder="Votre mot de passe"
                     aria-invalid={champInvalide || undefined}
                     aria-describedby={erreur ? idErreur : undefined}
-                    className={`${classeChamp(champInvalide)} pr-16`}
+                    className={`${classeChamp(champInvalide)} pr-[58px] sm:pr-16`}
                   />
                   <button
                     type="button"
                     onClick={() => setVoirMdp((v) => !v)}
                     aria-label={voirMdp ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                     aria-pressed={voirMdp}
-                    className="absolute right-2 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-slate-500 transition hover:bg-action-600/10 hover:text-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-600/40"
+                    className="absolute right-1 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-slate-500 transition hover:bg-action-600/10 hover:text-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-600/40 sm:right-2"
                   >
                     {voirMdp ? <EyeOffIcon className="size-5" /> : <EyeIcon className="size-5" />}
                   </button>
@@ -300,9 +321,11 @@ export default function Login() {
                 </p>
               )}
 
-              {/* Se souvenir + mot de passe oublié */}
-              <div className="flex items-center justify-between gap-3 pt-2 text-sm">
-                <label className="flex min-h-9 cursor-pointer select-none items-center gap-2.5 text-slate-700">
+              {/* Se souvenir + mot de passe oublié
+                  Mobile : zones tactiles ≥ 44px (min-h-11, py-2 -my-2).
+                  Desktop : valeurs d'origine. */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-sm sm:pt-2">
+                <label className="flex min-h-11 cursor-pointer select-none items-center gap-2.5 text-slate-700 sm:min-h-9">
                   <input
                     type="checkbox"
                     checked={souvenir}
@@ -313,7 +336,7 @@ export default function Login() {
                 </label>
                 <a
                   href="mailto:admin@fulmar.fr"
-                  className="rounded font-semibold text-blue-600 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-600/40"
+                  className="-my-2 rounded py-2 font-semibold text-blue-600 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-600/40"
                 >
                   Mot de passe oublié ?
                 </a>
@@ -330,12 +353,13 @@ export default function Login() {
               </div>
 
               {/* Bouton principal : plus d'effet de lumière ni de lueur au survol.
-                  Texte blanc sur action-700 → action-600 pour le contraste. */}
+                  Texte blanc sur action-700 → action-600 pour le contraste.
+                  Mobile : hauteur 52px, texte 16px. Desktop : valeurs originales. */}
               <button
                 type="submit"
                 disabled={envoi}
                 aria-busy={envoi}
-                className="flex h-15 w-full items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-action-700 to-action-600 px-6 text-[18px] font-semibold text-white shadow-lg shadow-action-600/25 transition-all duration-200 hover:brightness-110 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-action-500/40 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
+                className="flex h-[52px] w-full items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-action-700 to-action-600 px-6 text-[16px] font-semibold text-white shadow-lg shadow-action-600/25 transition-all duration-200 hover:brightness-110 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-action-500/40 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70 sm:h-15 sm:text-[18px]"
               >
                 {envoi ? (
                   <><span className="size-5 animate-spin rounded-full border-2 border-white/40 border-t-white motion-reduce:animate-none" /> Connexion…</>
@@ -346,8 +370,8 @@ export default function Login() {
             </form>
 
             {/* Lien "Créer un compte" */}
-            <div className="mt-10 border-t border-slate-200 pt-8 text-start">
-              <p className="text-[15px] text-slate-600">
+            <div className="mt-8 border-t border-slate-200 pt-6 text-start sm:mt-10 sm:pt-8">
+              <p className="text-[14px] text-slate-600 sm:text-[15px]">
                 Pas encore de compte ?{' '}
                 <Link to="/register" className="ml-1 rounded font-bold text-blue-600 underline-offset-4 transition-colors hover:text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-600/40">
                   Créer un compte

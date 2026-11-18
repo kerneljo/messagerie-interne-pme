@@ -28,10 +28,9 @@ class Utilisateur extends Authenticatable
     public function getPhotoUrlAttribute(): ?string
     {
         return $this->photo_profil
-            ? asset('storage/' . $this->photo_profil)
+            ? '/storage/' . $this->photo_profil
             : null;
     }
-
 
     protected function casts(): array
     {

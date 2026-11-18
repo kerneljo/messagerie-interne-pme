@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
-import { Menu, MessagesSquare, SquarePen, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { MessagesSquare, Search, X } from 'lucide-react'
 import { useAuth } from '../AuthContext'
 import { useMessagerie } from '../MessagerieContext'
 import ListeConversations from '../components/ListeConversations'
@@ -13,7 +13,6 @@ import api from '../api'
 const FOCUS =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action-600'
 
-/* En-tête de la colonne de droite quand aucune discussion n'est ouverte */
 function EnteteVide() {
   return (
     <header className="flex h-16 shrink-0 items-center justify-end border-b border-slate-200/70 bg-papier px-4 md:px-6">
@@ -28,20 +27,49 @@ export default function Conversations() {
   const { pathname, search } = useLocation()
   const { utilisateur } = useAuth()
   const { conversations, recharger, pret } = useMessagerie()
-  const contexte = useOutletContext()
-  const ouvrirMenu = contexte?.ouvrirMenu
+
   const [erreur, setErreur] = useState('')
+  const [rechercheOuverte, setRechercheOuverte] = useState(false)
+  const [recherche, setRecherche] = useState('')
+  const champRechercheRef = useRef(null)
 
   const selection = reference ? Number(reference) : null
-  const courante = conversations.find((c) => c.reference_conversation === selection)
-  const totalNonLus = conversations.reduce((somme, c) => somme + (c.non_lus || 0), 0)
 
-  // La fenêtre « Nouvelle discussion » est pilotée par l'adresse (?nouvelle=1)
+  const courante = conversations.find((c) => c.reference_conversation === selection)
+
+  const conversationsListe = useMemo(
+    () => conversations.filter((c) => c.type !== 'CANAL'),
+    [conversations]
+  )
+
+  const totalNonLus = conversationsListe.reduce((somme, c) => somme + (c.non_lus || 0), 0)
+
   const nouvelleOuverte = new URLSearchParams(search).get('nouvelle') === '1'
-  const ouvrirNouvelle = () => navigate({ pathname, search: '?nouvelle=1' })
   const fermerNouvelle = () => navigate({ pathname, search: '' }, { replace: true })
 
-  // Le message d'erreur disparaît tout seul après quelques secondes
+  // ✅ Focus automatique quand on ouvre la recherche
+  useEffect(() => {
+    if (rechercheOuverte) {
+      champRechercheRef.current?.focus()
+    }
+  }, [rechercheOuverte])
+
+  // ✅ Raccourci Ctrl+K pour la recherche
+  useEffect(() => {
+    function surTouche(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setRechercheOuverte(true)
+      }
+      if (e.key === 'Escape' && rechercheOuverte) {
+        setRechercheOuverte(false)
+        setRecherche('')
+      }
+    }
+    document.addEventListener('keydown', surTouche)
+    return () => document.removeEventListener('keydown', surTouche)
+  }, [rechercheOuverte])
+
   useEffect(() => {
     if (!erreur) return undefined
     const minuteur = setTimeout(() => setErreur(''), 6000)
@@ -50,15 +78,10 @@ export default function Conversations() {
 
   const supprimerConversation = async (referenceConversation) => {
     try {
-      // La suppression ne retire que l'utilisateur de la conversation
       await api.delete(`/api/conversations/${referenceConversation}/moi`)
-
-      // Si c'était la conversation sélectionnée, on retourne à l'accueil
       if (selection === referenceConversation) {
         navigate('/conversations')
       }
-
-      // On recharge la liste depuis le backend
       await recharger()
     } catch {
       setErreur('Impossible de supprimer la conversation. Veuillez réessayer.')
@@ -67,21 +90,12 @@ export default function Conversations() {
 
   return (
     <div className="relative flex h-full overflow-hidden bg-creme">
-      {/* ===== Colonne de gauche : liste des conversations ===== */}
+      {/* ===== Colonne de gauche : liste ===== */}
       <section
         aria-label="Liste des conversations"
         className={`${selection ? 'hidden md:flex' : 'flex'} w-full shrink-0 flex-col border-r border-slate-200 bg-creme md:w-80 lg:w-96`}
       >
-        <header className="flex h-16 shrink-0 items-center gap-2 border-b border-slate-200/70 bg-papier px-4 md:px-5">
-          <button
-            type="button"
-            onClick={ouvrirMenu}
-            className={`rounded-lg p-2 text-slate-700 transition-colors hover:bg-slate-900/5 lg:hidden ${FOCUS}`}
-            aria-label="Ouvrir le menu"
-          >
-            <Menu className="size-5" aria-hidden="true" />
-          </button>
-
+        <header className="flex h-16 shrink-0 items-center gap-2 border-b border-slate-200/70 bg-papier px-4 pt-[env(safe-area-inset-top)] md:px-5">
           <h1 className="flex min-w-0 flex-1 items-center gap-2 text-xl font-bold text-slate-900">
             <span className="truncate">Conversations</span>
             {totalNonLus > 0 && (
@@ -94,31 +108,73 @@ export default function Conversations() {
             )}
           </h1>
 
+          {/* ✅ Icône de recherche à droite (remplace le bouton Nouvelle) */}
           <button
             type="button"
-            onClick={ouvrirNouvelle}
-            className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-action-600 px-3.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-action-700 ${FOCUS}`}
-            aria-label="Nouvelle discussion"
-            title="Nouvelle discussion"
+            onClick={() => setRechercheOuverte((v) => !v)}
+            className={`flex size-9 shrink-0 items-center justify-center rounded-full transition-colors ${FOCUS} ${
+              rechercheOuverte
+                ? 'bg-action-600 text-white'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+            aria-label={rechercheOuverte ? 'Fermer la recherche' : 'Rechercher'}
+            aria-expanded={rechercheOuverte}
+            title="Rechercher (Ctrl+K)"
           >
-            <SquarePen className="size-4" aria-hidden="true" />
-            Nouvelle
+            {rechercheOuverte ? (
+              <X className="size-5" aria-hidden="true" />
+            ) : (
+              <Search className="size-5" aria-hidden="true" />
+            )}
           </button>
         </header>
 
+        {/* ✅ Barre de recherche (apparaît sous le header quand on clique) */}
+        {rechercheOuverte && (
+          <div className="border-b border-slate-200/70 bg-papier px-4 pb-3 pt-2 md:px-5">
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500"
+                aria-hidden="true"
+              />
+              <input
+                ref={champRechercheRef}
+                type="search"
+                value={recherche}
+                onChange={(e) => setRecherche(e.target.value)}
+                placeholder="Rechercher une conversation…"
+                aria-label="Rechercher une conversation"
+                className="w-full rounded-xl border border-transparent bg-slate-100 py-2 pl-9 pr-9 text-sm text-slate-800 placeholder-slate-500 transition focus:border-action-400 focus:bg-papier focus:outline-none focus:ring-4 focus:ring-action-500/15"
+              />
+              {recherche && (
+                <button
+                  type="button"
+                  onClick={() => setRecherche('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                  aria-label="Effacer la recherche"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         <div className="min-h-0 flex-1 overflow-y-auto">
           <ListeConversations
-            conversations={conversations}
+            conversations={conversationsListe}
             selection={selection}
             utilisateur={utilisateur}
             chargement={!pret}
             onSelection={(ref) => navigate(`/conversations/${ref}`)}
             onSupprimer={supprimerConversation}
+            rechercheExterne={recherche}
+            rechercheOuverte={rechercheOuverte}
           />
         </div>
       </section>
 
-      {/* ===== Colonne de droite : discussion ou état vide ===== */}
+      {/* ===== Colonne de droite : discussion ===== */}
       <section
         aria-label="Discussion"
         className={`${selection ? 'flex' : 'hidden md:flex'} min-w-0 flex-1 flex-col bg-creme`}
@@ -154,10 +210,10 @@ export default function Conversations() {
                   </p>
                   <button
                     type="button"
-                    onClick={ouvrirNouvelle}
+                    onClick={() => navigate({ pathname, search: '?nouvelle=1' })}
                     className={`mt-2 inline-flex items-center gap-2 rounded-lg bg-action-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-action-700 ${FOCUS}`}
                   >
-                    <SquarePen className="size-4" aria-hidden="true" />
+                    <MessagesSquare className="size-4" aria-hidden="true" />
                     Nouvelle discussion
                   </button>
                 </div>
@@ -167,7 +223,7 @@ export default function Conversations() {
         )}
       </section>
 
-      {/* ===== Bandeau d'erreur (remplace alert) ===== */}
+      {/* ===== Bandeau d'erreur ===== */}
       {erreur && (
         <div
           role="alert"

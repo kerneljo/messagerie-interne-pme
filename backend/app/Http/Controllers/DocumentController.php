@@ -50,7 +50,12 @@ class DocumentController extends Controller
                     $m->whereDate('date_envoi', '<=', $data['date_fin']);
                 }
             })
-            ->with(['message.expediteur', 'message.conversation.participants']);
+            // ✅ Seuls les champs réellement utilisés par presenter() sont chargés
+            // (nom_stocke et hash_sha256 ne transitent même plus jusqu'au contrôleur)
+            ->with([
+                'message.expediteur',
+                'message.conversation.participants',
+            ]);
 
         $tri = $data['tri'] ?? 'recent';
         switch ($tri) {
@@ -107,25 +112,15 @@ class DocumentController extends Controller
                 ->map(fn ($p) => $p->prenom . ' ' . $p->nom)->implode(', ')
             : $conv?->titre;
 
-        // ✅ URL signée valable 7 jours (pour éviter les images cassées)
-        $urlPreview = null;
-        if (str_starts_with($f->type_mime ?? '', 'image/')) {
-            $urlPreview = URL::temporarySignedRoute(
-                'fichiers.preview',
-                now()->addDays(7),
-                ['fichier' => $f->reference_fichier]
-            );
-        }
-
         return [
             'reference_fichier' => $f->reference_fichier,
             'nom_original' => $f->nom_original,
             'type_mime' => $f->type_mime,
             'taille' => $f->taille,
-            'hash_sha256' => $f->hash_sha256,
+            // ❌ hash_sha256 retiré : le modèle le déclare $hidden, on ne le réexpose pas
             'date_envoi' => $m?->date_envoi?->toIso8601String(),
             'envoye_par_moi' => (int) $m?->matricule_expediteur === $moi,
-            'url_preview' => $urlPreview,
+            'url_preview' => $this->urlPreview($f),
             'expediteur' => $m?->expediteur ? [
                 'matricule' => $m->expediteur->matricule,
                 'nom' => $m->expediteur->nom,
@@ -138,5 +133,34 @@ class DocumentController extends Controller
                 'titre' => $titre,
             ],
         ];
+    }
+
+    /**
+     * URL signée valable 7 jours, RELATIVE (chemin + query uniquement).
+     *
+     * temporarySignedRoute() produit une URL absolue basée sur APP_URL
+     * (http://localhost:8000 en dev) : depuis un téléphone qui accède au site
+     * via 192.168.x.x, "localhost" désignerait le téléphone → images cassées.
+     * En ne gardant que "/api/fichiers/…?expires=…&signature=…", la requête
+     * passe par le proxy Vite et fonctionne depuis n'importe quel appareil.
+     * La signature reste valide : Laravel signe le chemin + les paramètres,
+     * pas le domaine.
+     */
+    private function urlPreview(Fichier $f): ?string
+    {
+        if (! str_starts_with($f->type_mime ?? '', 'image/')) {
+            return null;
+        }
+
+        $url = URL::temporarySignedRoute(
+            'fichiers.preview',
+            now()->addDays(7),
+            ['fichier' => $f->reference_fichier]
+        );
+
+        $chemin = parse_url($url, PHP_URL_PATH) ?? '';
+        $query = parse_url($url, PHP_URL_QUERY) ?? '';
+
+        return $query !== '' ? $chemin . '?' . $query : $chemin;
     }
 }

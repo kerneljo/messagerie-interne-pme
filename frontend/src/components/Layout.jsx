@@ -1,19 +1,19 @@
-import { useState } from 'react'
-import { Outlet, useLocation } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { MessagerieProvider } from '../MessagerieContext'
-import { EnteteContext } from '../EnteteContext'
 import Sidebar from './Sidebar'
 import Header from './Header'
 
+const ROUTE_DEFAUT_MOBILE = '/conversations'
+
 export default function Layout() {
   const { pathname } = useLocation()
-  const [menuOuvert, setMenuOuvert] = useState(false)
-  const [slotEntete, setSlotEntete] = useState(null)
+  const navigate = useNavigate()
 
-  // Sur /conversations, la page gère ses propres en-têtes (liste + discussion)
-  const pleinePage = pathname.startsWith('/conversations')
+  // ✅ Pages "pleine page" : pas de header global, la page gère son propre header
+  const pleinePage =
+    pathname.startsWith('/conversations') || pathname.startsWith('/canaux')
 
-  // Persistance du choix "sidebar repliée" dans localStorage
   const [sidebarRepliee, setSidebarRepliee] = useState(
     () => localStorage.getItem('sidebarRepliee') === 'true'
   )
@@ -26,30 +26,33 @@ export default function Layout() {
     })
   }
 
+  useEffect(() => {
+    if (pathname !== '/') return
+    const estMobile = window.matchMedia('(max-width: 1023px)').matches
+    if (estMobile) {
+      navigate(ROUTE_DEFAUT_MOBILE, { replace: true })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   return (
     <MessagerieProvider>
-      <EnteteContext.Provider value={slotEntete}>
-        <div className="flex h-dvh bg-creme text-slate-800">
-          <Sidebar
-            ouvert={menuOuvert}
-            onFermer={() => setMenuOuvert(false)}
-            replie={sidebarRepliee}
-            onBasculerRepli={basculerRepli}
-          />
-          <div className="flex min-w-0 flex-1 flex-col">
-            {!pleinePage && (
-              <Header onMenu={() => setMenuOuvert(true)} refEmplacement={setSlotEntete} />
-            )}
-            <main
-              className={`min-h-0 flex-1 bg-creme ${
-                pleinePage ? 'overflow-hidden' : 'overflow-y-auto'
-              }`}
-            >
-              <Outlet context={{ ouvrirMenu: () => setMenuOuvert(true) }} />
-            </main>
-          </div>
+      <div className="flex h-dvh bg-slate-50 text-slate-800 dark:bg-slate-100">
+        <div className="h-full lg:flex">
+          <Sidebar replie={sidebarRepliee} onBasculerRepli={basculerRepli} />
         </div>
-      </EnteteContext.Provider>
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          {!pleinePage && <Header />}
+          <main
+            className={`zone-sous-nav min-h-0 flex-1 bg-slate-50 dark:bg-slate-100 ${
+              pleinePage ? 'overflow-hidden' : 'overflow-y-auto'
+            }`}
+          >
+            <Outlet />
+          </main>
+        </div>
+      </div>
     </MessagerieProvider>
   )
 }

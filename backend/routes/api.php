@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin;
 use App\Http\Controllers\AnnuaireController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CanalController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ConversationController;
 use App\Http\Controllers\FichierController;
@@ -23,8 +24,6 @@ use Illuminate\Support\Facades\Route;
 // Un matricule est toujours numérique : « moi » n'est jamais pris pour un matricule
 Route::pattern('matricule', '[0-9]+');
 
-// ✅ SUPPRIMÉ : Route::post('/register', ...) 
-// Remplacé par le système d'inscription en 2 étapes ci-dessous :
 Route::post('/inscription/envoyer-code', [AuthController::class, 'envoyerCode']);
 Route::post('/inscription/verifier-code', [AuthController::class, 'verifierCode']);
 
@@ -71,6 +70,13 @@ Route::middleware(['auth:sanctum', CompteActif::class])->group(function () {
     Route::get('/notifications/compteur', [NotificationController::class, 'compteur']);
     Route::post('/notifications/tout-lire', [NotificationController::class, 'toutMarquerLues']);
     Route::post('/notifications/{notification}/lire', [NotificationController::class, 'marquerLue']);
+
+        // ============ CANAUX ============
+    Route::get('/canaux/mes-canaux', [CanalController::class, 'mesCanaux']);
+    Route::get('/canaux', [CanalController::class, 'index']);
+    Route::post('/canaux', [CanalController::class, 'store']);
+    Route::post('/canaux/{conversation}/rejoindre', [CanalController::class, 'rejoindre']);
+    Route::post('/canaux/{conversation}/quitter', [CanalController::class, 'quitter']);
 
     // ============ CONVERSATIONS ============
     Route::get('/conversations', [ConversationController::class, 'index']);

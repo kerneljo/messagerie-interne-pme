@@ -10,10 +10,13 @@ import Conversations from './pages/Conversations'
 import Profil from './pages/Profil'
 import ProfilUtilisateur from './pages/ProfilUtilisateur'
 import Annuaire from './pages/Annuaire'
-import ATraiter from './pages/ATraiter'
 import Notifications from './pages/Notifications'
 import Documents from './pages/Documents'
+import Canaux from './pages/Canaux'
+import NouveauCanal from './pages/NouveauCanal'
+import Plus from './pages/Plus' // ✅ AJOUT 1 : la nouvelle page
 
+import NouveauGroupe from './pages/NouveauGroupe'
 // Admin
 import AdminLayout from './pages/admin/Layout'
 import AdminVueEnsemble from './pages/admin/VueEnsemble'
@@ -48,14 +51,17 @@ export default function App() {
 
             <Route element={<RoutePrivee><Layout /></RoutePrivee>}>
               <Route index element={<Dashboard />} />
+              <Route path="canaux" element={<Canaux />} />
+              <Route path="canaux/nouveau" element={<NouveauCanal />} />
+              <Route path="canaux/nouveau-groupe" element={<NouveauGroupe />} />
               <Route path="conversations" element={<Conversations />} />
               <Route path="conversations/:reference" element={<Conversations />} />
-              <Route path="a-traiter" element={<ATraiter />} />
               <Route path="annuaire" element={<Annuaire />} />
               <Route path="notifications" element={<Notifications />} />
               <Route path="documents" element={<Documents />} />
               <Route path="profil" element={<Profil />} />
               <Route path="utilisateurs/:matricule" element={<ProfilUtilisateur />} />
+              <Route path="plus" element={<Plus />} /> {/* ✅ AJOUT 2 : la route */}
 
               {/* Administration — layout + sous-routes */}
               <Route

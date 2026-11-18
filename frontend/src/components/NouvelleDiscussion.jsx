@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
-import { Info, MessageSquare, Users, X } from 'lucide-react'
+import { Info, Megaphone, MessageCircle, Users, X } from 'lucide-react'
 import api from '../api'
 import { useAuth } from '../AuthContext'
 import { useMessagerie } from '../MessagerieContext'
@@ -11,10 +11,9 @@ import SelecteurDestinataires from './SelecteurDestinataires'
 import ZoneSaisie from './ZoneSaisie'
 import Bulle, { BulleAnimee } from './Bulle'
 import FondDiscussion from './FondDiscussion'
-import { avecAccuse, EtiquetteCategorie } from './SuiviMessage'
 
-const LONGUEUR_TITRE = 150
 const AUCUNE_ACTION = () => {}
+const ROUTE_NOUVEAU_GROUPE = '/canaux/nouveau-groupe'
 
 /* ------------------------------------------------------------------
    Politique d'envoi : à aligner avec la validation côté serveur
@@ -24,12 +23,6 @@ const ROLES_SANS_LIMITE = ['Administrateur', 'Manager']
 const LIMITE_DIFFUSION_DEFAUT = 10 // destinataires max pour les autres rôles
 const SEUIL_ALERTE_DIFFUSION = 15 // au-delà : l'envoi est signalé comme large diffusion
 const NB_RECENTS = 6
-
-// Type de discussion : un message (direct ou individuel) ou un groupe
-const ONGLETS = [
-  { groupe: false, libelle: 'Message', icone: MessageSquare },
-  { groupe: true, libelle: 'Nouveau groupe', icone: Users },
-]
 
 /* ------------------------------------------------------------------
    Brouillon : gardé dans sessionStorage (effacé à la fermeture de l'onglet,
@@ -55,30 +48,30 @@ function supprimerBrouillon(cle) {
 }
 
 function ecrireBrouillon(cle, etat) {
-  const vide = etat.choisis.length === 0 && !etat.texte.trim() && !etat.titre.trim()
+  const vide = etat.choisis.length === 0 && !etat.texte.trim()
   // Après un envoi partiellement réussi, un brouillon risquerait de provoquer des doublons
   if (vide || etat.reprise) return supprimerBrouillon(cle)
   try {
-    const { choisis, creerGroupe, titre, texte, categorie, echeance } = etat
-    sessionStorage.setItem(cle, JSON.stringify({ choisis, creerGroupe, titre, texte, categorie, echeance }))
+    const { choisis, texte } = etat
+    sessionStorage.setItem(cle, JSON.stringify({ choisis, texte }))
   } catch {
     /* stockage plein ou indisponible : on ignore */
   }
 }
 
-/* Bandeau d'information : conversation déjà existante */
+/* Bandeau d'information : conversation ou groupe déjà existant */
 function BandeauExistante({ children, onOuvrir }) {
   return (
     <div
       role="status"
-      className="mx-auto flex w-full max-w-md items-center gap-3 rounded-2xl bg-white/90 px-4 py-3 text-sm text-slate-700 shadow-sm ring-1 ring-black/5 backdrop-blur-md"
+      className="mx-auto flex w-full max-w-md items-center gap-3 rounded-2xl bg-papier/90 px-4 py-3 text-sm text-slate-700 shadow-sm ring-1 ring-black/5 backdrop-blur-md"
     >
-      <Info className="size-4 shrink-0 text-indigo-600" aria-hidden="true" />
+      <Info className="size-4 shrink-0 text-action-600" aria-hidden="true" />
       <p className="min-w-0 flex-1">{children}</p>
       <button
         type="button"
         onClick={onOuvrir}
-        className="shrink-0 rounded-full bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+        className="shrink-0 rounded-full bg-action-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-action-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action-600"
       >
         Ouvrir
       </button>
@@ -97,16 +90,8 @@ export default function NouvelleDiscussion({ onFermer }) {
   const [brouillonRestaure, setBrouillonRestaure] = useState(Boolean(brouillon))
 
   const [choisis, setChoisis] = useState(brouillon?.choisis ?? [])
-  const [creerGroupe, setCreerGroupe] = useState(
-    () => new URLSearchParams(search).get('mode') === 'groupe' || (brouillon?.creerGroupe ?? false),
-  )
-  const [titre, setTitre] = useState(brouillon?.titre ?? '')
-
-  // Message (même modèle que dans Discussion)
   const [texte, setTexte] = useState(brouillon?.texte ?? '')
   const [fichiers, setFichiers] = useState([])
-  const [categorie, setCategorie] = useState(brouillon?.categorie ?? 'NORMAL')
-  const [echeance, setEcheance] = useState(brouillon?.echeance ?? '')
 
   const [envoi, setEnvoi] = useState(false)
   const [erreur, setErreur] = useState('')
@@ -121,19 +106,17 @@ export default function NouvelleDiscussion({ onFermer }) {
   const [ajoutService, setAjoutService] = useState({ chargement: false, notice: '' })
 
   const panneauRef = useRef(null)
-  const inputTitreRef = useRef(null)
   const fermerRef = useRef(null)
   const fermetureRef = useRef(false)
   const termineRef = useRef(false)
   const etatRef = useRef(null)
 
+  /* Le type de discussion se déduit du nombre de destinataires */
   const nb = choisis.length
-  const estGroupe = creerGroupe
-  const estDirect = !estGroupe && nb === 1
-  const estDiffusion = !estGroupe && nb >= 2
+  const estDirect = nb === 1
+  const estDiffusion = nb >= 2
   const contenu = texte.trim()
   const aUnMessage = contenu !== '' || fichiers.length > 0
-  const titreNettoye = titre.trim()
   const verrouille = envoi || reprise !== null
 
   // Limite de diffusion selon le rôle
@@ -143,22 +126,11 @@ export default function NouvelleDiscussion({ onFermer }) {
   const depasseLimite = estDiffusion && nb > limiteDiffusion
   const largeDiffusion = estDiffusion && !depasseLimite && nb >= SEUIL_ALERTE_DIFFUSION
 
-  const pret = estGroupe
-    ? nb >= 2 && titreNettoye !== ''
-    : nb >= 1 && (estDiffusion ? aUnMessage && !depasseLimite : true)
+  const pret = estDirect || (estDiffusion && aUnMessage && !depasseLimite)
 
-  const manque = estGroupe
-    ? titreNettoye === '' && nb < 2
-      ? 'Donnez un nom au groupe et ajoutez au moins deux personnes'
-      : titreNettoye === ''
-        ? 'Donnez un nom au groupe'
-        : nb < 2
-          ? nb === 0
-            ? 'Ajoutez au moins deux personnes dans « À »'
-            : 'Ajoutez encore une personne : un groupe compte au moins trois personnes, vous compris'
-          : ''
-    : nb === 0
-      ? 'Choisissez au moins un destinataire'
+  const manque =
+    nb === 0
+      ? 'Choisissez un ou plusieurs destinataires'
       : depasseLimite
         ? `Votre rôle permet de diffuser à ${limiteDiffusion} personnes au maximum`
         : estDiffusion && !aUnMessage
@@ -167,49 +139,45 @@ export default function NouvelleDiscussion({ onFermer }) {
 
   const nomUnique = choisis[0] ? `${choisis[0].prenom ?? ''} ${choisis[0].nom ?? ''}`.trim() : ''
   const resume = estDirect
-    ? `Conversation privée${nomUnique ? ` avec ${nomUnique}` : ''}`
-    : estGroupe
-      ? `Groupe de ${nb + 1} personnes, vous inclus`
-      : estDiffusion
-        ? largeDiffusion
-          ? `Envoi à ${nb} personnes : relisez votre message avant l'envoi`
-          : `Envoi individuel : ${nb} conversations privées, une par personne`
-        : ''
+    ? `Message direct${nomUnique ? ` à ${nomUnique}` : ''}`
+    : estDiffusion
+      ? largeDiffusion
+        ? `Diffusion à ${nb} personnes : relisez votre message avant l'envoi`
+        : `Diffusion à ${nb} personnes : une conversation privée par personne`
+      : ''
 
   const libelleEnvoi = reprise
     ? `Renvoyer à ${reprise.echouees.length} personne${reprise.echouees.length > 1 ? 's' : ''}`
-    : estGroupe
-      ? 'Créer le groupe'
-      : estDiffusion
-        ? `Envoyer à ${nb} personnes`
-        : estDirect && !aUnMessage
-          ? 'Ouvrir la conversation'
-          : 'Envoyer'
+    : estDiffusion
+      ? `Envoyer à ${nb} personnes`
+      : !aUnMessage
+        ? 'Ouvrir la conversation'
+        : 'Envoyer'
 
-  // Conversation déjà existante avec les mêmes personnes
-  const existante = useMemo(() => {
-    if (estDirect) {
-      const cible = choisis[0].matricule
-      return (
-        conversations.find(
-          (c) => c.type === 'DIRECT' && c.participants?.some((p) => p.matricule === cible),
-        ) ?? null
-      )
-    }
-    if (estGroupe && nb >= 2) {
-      const ids = new Set([utilisateur.matricule, ...choisis.map((p) => p.matricule)])
-      return (
-        conversations.find(
-          (c) =>
-            c.type !== 'DIRECT' &&
-            c.type !== 'DIFFUSION' &&
-            c.participants?.length === ids.size &&
-            c.participants.every((p) => ids.has(p.matricule)),
-        ) ?? null
-      )
-    }
-    return null
-  }, [conversations, choisis, estDirect, estGroupe, utilisateur.matricule])
+  // Conversation directe déjà existante avec cette personne
+  const existanteDirecte = useMemo(() => {
+    if (!estDirect) return null
+    const cible = choisis[0].matricule
+    return (
+      conversations.find(
+        (c) => c.type === 'DIRECT' && c.participants?.some((p) => p.matricule === cible),
+      ) ?? null
+    )
+  }, [conversations, choisis, estDirect])
+
+  // Groupe existant qui réunit exactement ces personnes (et vous)
+  const groupeExistant = useMemo(() => {
+    if (!estDiffusion) return null
+    const ids = new Set([utilisateur.matricule, ...choisis.map((p) => p.matricule)])
+    return (
+      conversations.find(
+        (c) =>
+          c.type === 'GROUPE' &&
+          c.participants?.length === ids.size &&
+          c.participants.every((p) => ids.has(p.matricule)),
+      ) ?? null
+    )
+  }, [conversations, choisis, estDiffusion, utilisateur.matricule])
 
   // Collègues récents : interlocuteurs de vos conversations directes, les plus récentes d'abord
   const recents = useMemo(() => {
@@ -227,7 +195,7 @@ export default function NouvelleDiscussion({ onFermer }) {
     return liste
   }, [conversations, choisis, utilisateur.matricule])
 
-  // Aperçu du message (discussions normales)
+  // Aperçu du message
   const afficherApercu = contenu !== ''
   const messageApercu = {
     reference_message: 0,
@@ -238,17 +206,14 @@ export default function NouvelleDiscussion({ onFermer }) {
     expediteur: utilisateur,
     reactions: [],
     fichiers: [],
-    categorie,
-    echeance: echeance ? new Date(echeance).toISOString() : null,
   }
   const conversationApercu = {
     type: estDirect ? 'DIRECT' : 'DIFFUSION',
     participants: [utilisateur, ...choisis],
   }
-  const etiquette = categorie !== 'NORMAL'
 
   // Dernier état connu, pour sauvegarder le brouillon à la fermeture
-  etatRef.current = { choisis, creerGroupe, titre, texte, categorie, echeance, reprise: reprise !== null }
+  etatRef.current = { choisis, texte, reprise: reprise !== null }
 
   /* ---------- Cycle de vie ---------- */
 
@@ -261,6 +226,14 @@ export default function NouvelleDiscussion({ onFermer }) {
   useEffect(() => {
     if (visible) panneauRef.current?.focus({ preventScroll: true })
   }, [visible])
+
+  // Ancien lien « Nouveau groupe » (?mode=groupe) : la création de groupe a sa propre page
+  useEffect(() => {
+    if (new URLSearchParams(search).get('mode') === 'groupe') {
+      termineRef.current = true
+      navigate(ROUTE_NOUVEAU_GROUPE, { replace: true })
+    }
+  }, [search, navigate])
 
   // Le brouillon est sauvegardé à la fermeture, quelle qu'en soit la cause
   // (clic extérieur, Échap, changement de conversation…), sauf après un envoi réussi
@@ -282,16 +255,6 @@ export default function NouvelleDiscussion({ onFermer }) {
       annule = true
     }
   }, [])
-
-  // Le bouton « Nouveau groupe » de la liste ouvre le panneau directement en mode groupe
-  useEffect(() => {
-    if (new URLSearchParams(search).get('mode') === 'groupe') setCreerGroupe(true)
-  }, [search])
-
-  // Focus sur le nom quand on passe en mode groupe
-  useEffect(() => {
-    if (estGroupe) inputTitreRef.current?.focus({ preventScroll: true })
-  }, [estGroupe])
 
   // La notice d'ajout de service disparaît d'elle-même
   useEffect(() => {
@@ -369,31 +332,30 @@ export default function NouvelleDiscussion({ onFermer }) {
 
   function reinitialiser() {
     setChoisis([])
-    setCreerGroupe(false)
-    setTitre('')
     setTexte('')
     setFichiers([])
-    setCategorie('NORMAL')
-    setEcheance('')
     setErreur('')
     setBrouillonRestaure(false)
     supprimerBrouillon(cle)
   }
 
-  function ouvrirExistante() {
-    if (!existante) return
+  function ouvrir(conversation) {
+    if (!conversation) return
     termineRef.current = true
     supprimerBrouillon(cle)
-    navigate(`/conversations/${existante.reference_conversation}`)
+    navigate(`/conversations/${conversation.reference_conversation}`)
+  }
+
+  // Passe à la page de création de groupe en emmenant les destinataires déjà choisis
+  function creerPlutotUnGroupe() {
+    termineRef.current = true
+    supprimerBrouillon(cle)
+    navigate(ROUTE_NOUVEAU_GROUPE, { state: { choisis } })
   }
 
   function construireMessage() {
     const donnees = new FormData()
     if (contenu) donnees.append('contenu', contenu)
-    if (categorie !== 'NORMAL') donnees.append('categorie', categorie)
-    if (avecAccuse(categorie) && echeance) {
-      donnees.append('echeance', new Date(echeance).toISOString())
-    }
     fichiers.forEach((f) => donnees.append('fichiers[]', f))
     return donnees
   }
@@ -407,7 +369,7 @@ export default function NouvelleDiscussion({ onFermer }) {
     }
   }
 
-  async function creer(e) {
+  async function envoyer(e) {
     e?.preventDefault?.()
     if (!pret || envoi) return
 
@@ -425,8 +387,8 @@ export default function NouvelleDiscussion({ onFermer }) {
       } else {
         const { data } = await api.post('/api/conversations/creer', {
           participants: choisis.map((p) => p.matricule),
-          creer_groupe: estGroupe,
-          titre: estGroupe ? titreNettoye : null,
+          creer_groupe: false,
+          titre: null,
         })
 
         toutes =
@@ -439,8 +401,7 @@ export default function NouvelleDiscussion({ onFermer }) {
         setReprise({ toutes, echouees: toutes })
       }
 
-      // Envoi du message uniquement si ce n'est pas un groupe
-      if (aUnMessage && !estGroupe) {
+      if (aUnMessage) {
         const resultats = await Promise.allSettled(
           aEnvoyer.map((ref) => api.post(`/api/conversations/${ref}/messages`, construireMessage())),
         )
@@ -471,6 +432,8 @@ export default function NouvelleDiscussion({ onFermer }) {
     }
   }
 
+  const IconeType = estDiffusion ? Megaphone : MessageCircle
+
   return (
     <div
       ref={panneauRef}
@@ -486,19 +449,9 @@ export default function NouvelleDiscussion({ onFermer }) {
         Nouvelle discussion
       </h2>
 
-      {/* Fond : conversation pour les messages, neutre pour le formulaire de groupe (fondu entre les deux) */}
-      <FondDiscussion
-        className={`pointer-events-none absolute inset-0 -z-10 size-full transition-opacity duration-300 motion-reduce:transition-none ${
-          estGroupe ? 'opacity-0' : 'opacity-100'
-        }`}
-      />
-      <div
-        className={`pointer-events-none absolute inset-0 -z-10 bg-slate-50 transition-opacity duration-300 motion-reduce:transition-none ${
-          estGroupe ? 'opacity-100' : 'opacity-0'
-        }`}
-      />
+      <FondDiscussion className="pointer-events-none absolute inset-0 -z-10 size-full" />
 
-      {/* ===== En-tête : type de discussion, destinataires, ajout rapide ===== */}
+      {/* ===== En-tête : destinataires et ajout rapide ===== */}
       <div className="relative z-20 shrink-0 border-b border-slate-200/70 bg-papier/90 py-3 pl-4 pr-16 backdrop-blur-xl md:pl-6">
         <button
           type="button"
@@ -506,46 +459,16 @@ export default function NouvelleDiscussion({ onFermer }) {
           disabled={envoi}
           aria-label="Fermer"
           title="Fermer (Échap)"
-          className="absolute right-4 top-3 flex size-9 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-900/5 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 md:right-6"
+          className="absolute right-4 top-3 flex size-9 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-900/5 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action-600 disabled:opacity-50 md:right-6"
         >
-          <X className="size-[18px]" />
+          <X className="size-[18px]" aria-hidden="true" />
         </button>
 
         <fieldset disabled={verrouille} className="m-0 min-w-0 border-0 p-0">
-          {/* Type de discussion : « Nouveau groupe » est visible dès l'ouverture */}
-          <div
-            role="radiogroup"
-            aria-label="Type de discussion"
-            className="mb-3 inline-flex max-w-full gap-1 rounded-xl bg-slate-200/70 p-1"
-          >
-            {ONGLETS.map((o) => {
-              const actif = creerGroupe === o.groupe
-              const Icone = o.icone
-              return (
-                <label
-                  key={o.libelle}
-                  className={`flex cursor-pointer items-center gap-2 rounded-lg px-4 py-1.5 text-sm font-semibold transition focus-within:ring-2 focus-within:ring-indigo-500/40 ${
-                    actif
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="type-discussion"
-                    checked={actif}
-                    onChange={() => {
-                      setCreerGroupe(o.groupe)
-                      if (!o.groupe) setTitre('')
-                    }}
-                    className="sr-only"
-                  />
-                  <Icone className="size-4" aria-hidden="true" />
-                  {o.libelle}
-                </label>
-              )
-            })}
-          </div>
+          <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <IconeType className="size-4 text-action-600" aria-hidden="true" />
+            {estDiffusion ? 'Diffusion' : 'Nouveau message'}
+          </p>
 
           <div className="grid grid-cols-1 items-start gap-x-3 gap-y-3 sm:grid-cols-[4.25rem_minmax(0,1fr)]">
 
@@ -574,7 +497,7 @@ export default function NouvelleDiscussion({ onFermer }) {
                         type="button"
                         onClick={() => ajouterContact(p)}
                         title={`Ajouter ${p.prenom ?? ''} ${p.nom ?? ''}`}
-                        className="inline-flex h-8 items-center gap-2 rounded-full border border-slate-300 bg-white pl-1 pr-3 text-xs font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-indigo-600"
+                        className="inline-flex h-8 items-center gap-2 rounded-full border border-slate-300 bg-papier pl-1 pr-3 text-xs font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-action-600"
                       >
                         <Avatar prenom={p.prenom} nom={p.nom} photoUrl={p.photo_url} taille="sm" />
                         {p.prenom}
@@ -595,7 +518,7 @@ export default function NouvelleDiscussion({ onFermer }) {
                           value=""
                           onChange={(e) => ajouterService(e.target.value)}
                           disabled={ajoutService.chargement}
-                          className="h-8 rounded-full border border-slate-300 bg-white pl-3.5 pr-8 text-xs font-medium text-slate-700 transition hover:border-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/15 disabled:opacity-60"
+                          className="h-8 rounded-full border border-slate-300 bg-papier pl-3.5 pr-8 text-xs font-medium text-slate-700 transition hover:border-slate-400 focus:border-action-500 focus:outline-none focus:ring-4 focus:ring-action-500/15 disabled:opacity-60"
                         >
                           <option value="">
                             {ajoutService.chargement ? 'Ajout en cours…' : 'Un service entier…'}
@@ -619,16 +542,17 @@ export default function NouvelleDiscussion({ onFermer }) {
               </>
             )}
 
-            {/* Plusieurs destinataires en mode message : on propose le groupe */}
-            {!estGroupe && nb >= 2 && (
+            {/* Plusieurs destinataires : on explique la diffusion et on propose le groupe */}
+            {estDiffusion && (
               <>
                 <span className="hidden sm:block" aria-hidden="true" />
                 <p className="text-xs leading-relaxed text-slate-600" aria-live="polite">
-                  Chaque personne recevra le message dans sa propre conversation privée.{' '}
+                  Chaque personne recevra le message dans sa propre conversation privée, sans voir
+                  les autres destinataires.{' '}
                   <button
                     type="button"
-                    onClick={() => setCreerGroupe(true)}
-                    className="font-semibold text-indigo-700 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-indigo-600"
+                    onClick={creerPlutotUnGroupe}
+                    className="font-semibold text-action-700 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-action-600"
                   >
                     Créer plutôt un groupe
                   </button>
@@ -644,195 +568,104 @@ export default function NouvelleDiscussion({ onFermer }) {
         {brouillonRestaure && (
           <div
             role="status"
-            className="mx-auto mb-3 flex w-full max-w-md items-center justify-between gap-3 rounded-full bg-white/85 px-4 py-2 text-xs text-slate-600 shadow-sm ring-1 ring-black/5 backdrop-blur-md"
+            className="mx-auto mb-3 flex w-full max-w-md items-center justify-between gap-3 rounded-full bg-papier/85 px-4 py-2 text-xs text-slate-600 shadow-sm ring-1 ring-black/5 backdrop-blur-md"
           >
             <span>Brouillon restauré (les fichiers joints ne sont pas conservés)</span>
             <button
               type="button"
               onClick={reinitialiser}
-              className="shrink-0 font-semibold text-slate-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-indigo-600"
+              className="shrink-0 font-semibold text-slate-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-action-600"
             >
               Effacer
             </button>
           </div>
         )}
 
-        {estGroupe ? (
-          /* --- Mode groupe : formulaire centré --- */
-          <div className="mx-auto my-auto w-full max-w-xl space-y-5 py-6">
-            <div className="text-center">
-              <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-indigo-100 text-indigo-700">
-                <Users className="size-6" aria-hidden="true" />
-              </span>
-              <h3 className="mt-3 text-lg font-bold text-slate-900">Nouveau groupe</h3>
-              <p className="mt-1 text-sm text-slate-600">
-                Une discussion commune : chacun voit les échanges et répond dans le même fil.
-              </p>
-            </div>
+        <div className="sticky top-0 z-10 flex justify-center pb-2">
+          <span
+            className={`rounded-full px-3 py-1 text-xs font-medium shadow-sm backdrop-blur-md ${
+              depasseLimite || largeDiffusion
+                ? 'bg-amber-100/90 text-amber-900'
+                : 'bg-papier/80 text-slate-600'
+            }`}
+            aria-live="polite"
+          >
+            {manque || resume}
+          </span>
+        </div>
 
-            {existante && (
-              <BandeauExistante onOuvrir={ouvrirExistante}>
-                Un groupe avec les mêmes participants existe déjà : « {existante.titre} ».
-              </BandeauExistante>
-            )}
-
-            <div>
-              <div className="mb-2 flex items-baseline justify-between">
-                <label htmlFor="nom-groupe" className="text-sm font-semibold text-slate-700">
-                  Nom du groupe
-                </label>
-                {titre.length > LONGUEUR_TITRE * 0.8 && (
-                  <span className="text-xs text-slate-500">
-                    {titre.length}/{LONGUEUR_TITRE}
-                  </span>
-                )}
-              </div>
-              <input
-                ref={inputTitreRef}
-                id="nom-groupe"
-                type="text"
-                value={titre}
-                onChange={(e) => setTitre(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.nativeEvent?.isComposing) creer(e)
-                }}
-                maxLength={LONGUEUR_TITRE}
-                autoComplete="off"
-                disabled={verrouille}
-                aria-describedby="aide-nom-groupe"
-                placeholder="Ex. : Projet de migration, Équipe Marketing…"
-                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-900 placeholder-slate-400 shadow-sm transition focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/15 disabled:opacity-60"
-              />
-              <p id="aide-nom-groupe" className="mt-2 text-xs text-slate-500">
-                Ce nom sera visible par tous les participants.
-              </p>
-            </div>
-
-            <div className="flex flex-col items-center gap-3 pt-1">
-              {erreur && (
-                <p className="text-center text-sm text-red-600" role="alert">
-                  {erreur}
-                </p>
-              )}
-              <p className="text-center text-sm text-slate-600" aria-live="polite">
-                {manque || resume}
-              </p>
-              <button
-                type="button"
-                onClick={creer}
-                disabled={!pret || envoi}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-action-600 px-10 py-3.5 text-base font-semibold text-white shadow-lg shadow-action-600/25 transition hover:bg-action-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action-600 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-              >
-                {envoi ? (
-                  <>
-                    <span
-                      className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white motion-reduce:animate-none"
-                      aria-hidden="true"
-                    />
-                    Création…
-                  </>
-                ) : (
-                  <>
-                    <Users className="size-5" aria-hidden="true" />
-                    Créer le groupe
-                  </>
-                )}
-              </button>
-            </div>
+        {existanteDirecte && (
+          <div className="mt-2">
+            <BandeauExistante onOuvrir={() => ouvrir(existanteDirecte)}>
+              Vous avez déjà une conversation avec {nomUnique || 'cette personne'}.
+            </BandeauExistante>
           </div>
-        ) : (
-          /* --- Mode normal : état, doublon éventuel et aperçu du message --- */
-          <>
-            <div className="sticky top-0 z-10 flex justify-center pb-2">
-              <span
-                className={`rounded-full px-3 py-1 text-xs font-medium shadow-sm backdrop-blur-md ${
-                  depasseLimite || largeDiffusion
-                    ? 'bg-amber-100/90 text-amber-900'
-                    : 'bg-white/80 text-slate-600'
-                }`}
-                aria-live="polite"
-              >
-                {manque || resume}
-              </span>
-            </div>
-
-            {estDirect && existante && (
-              <div className="mt-2">
-                <BandeauExistante onOuvrir={ouvrirExistante}>
-                  Vous avez déjà une conversation avec {nomUnique || 'cette personne'}.
-                </BandeauExistante>
-              </div>
-            )}
-
-            <div
-              className="mt-auto pt-4"
-              aria-hidden="true"
-              ref={(el) => {
-                if (el) el.setAttribute('inert', '')
-              }}
-            >
-              <AnimatePresence>
-                {afficherApercu && (
-                  <BulleAnimee key="apercu">
-                    {etiquette && (
-                      <div className="mb-1 flex justify-end">
-                        <EtiquetteCategorie message={messageApercu} moi />
-                      </div>
-                    )}
-                    <Bulle
-                      m={messageApercu}
-                      moi
-                      conversation={conversationApercu}
-                      premierDuGroupe
-                      onRepondre={AUCUNE_ACTION}
-                      onModifier={AUCUNE_ACTION}
-                      onSupprimer={AUCUNE_ACTION}
-                      onReagir={AUCUNE_ACTION}
-                      onOuvrirEmoji={AUCUNE_ACTION}
-                    />
-                  </BulleAnimee>
-                )}
-              </AnimatePresence>
-            </div>
-          </>
         )}
+
+        {groupeExistant && (
+          <div className="mt-2">
+            <BandeauExistante onOuvrir={() => ouvrir(groupeExistant)}>
+              Un groupe réunit déjà ces personnes : « {groupeExistant.titre} ».
+            </BandeauExistante>
+          </div>
+        )}
+
+        <div
+          className="mt-auto pt-4"
+          aria-hidden="true"
+          ref={(el) => {
+            if (el) el.setAttribute('inert', '')
+          }}
+        >
+          <AnimatePresence>
+            {afficherApercu && (
+              <BulleAnimee key="apercu">
+                <Bulle
+                  m={messageApercu}
+                  moi
+                  conversation={conversationApercu}
+                  premierDuGroupe
+                  onRepondre={AUCUNE_ACTION}
+                  onModifier={AUCUNE_ACTION}
+                  onSupprimer={AUCUNE_ACTION}
+                  onReagir={AUCUNE_ACTION}
+                  onOuvrirEmoji={AUCUNE_ACTION}
+                />
+              </BulleAnimee>
+            )}
+          </AnimatePresence>
+        </div>
       </div>
 
-      {/* ===== Zone de saisie (hors mode groupe) ===== */}
-      {!estGroupe && (
-        <footer className="relative z-10 shrink-0 px-4 pb-6 pt-2 md:px-6">
-          <div className="mx-auto w-full max-w-3xl">
-            {erreur && (
-              <p className="mb-2 text-center text-sm text-red-600" role="alert">
-                {erreur}
-              </p>
-            )}
+      {/* ===== Zone de saisie ===== */}
+      <footer className="relative z-10 shrink-0 px-4 pb-6 pt-2 md:px-6">
+        <div className="mx-auto w-full max-w-4xl">
+          {erreur && (
+            <p className="mb-2 text-center text-sm text-red-600" role="alert">
+              {erreur}
+            </p>
+          )}
 
-            <ZoneSaisie
-              texte={texte}
-              onTexte={setTexte}
-              fichiers={fichiers}
-              onFichiers={setFichiers}
-              categorie={categorie}
-              onCategorie={setCategorie}
-              echeance={echeance}
-              onEcheance={setEcheance}
-              onEnvoyer={creer}
-              onErreur={setErreur}
-              peutEnvoyer={pret}
-              envoiSansContenu={estDirect}
-              libelleEnvoi={libelleEnvoi}
-              envoi={envoi}
-              ariaLabel="Message"
-              placeholder={
-                estDiffusion
-                  ? 'Écrivez un message pour chaque destinataire… '
-                  : 'Écrivez un message… '
-              }
-            />
-          </div>
-        </footer>
-      )}
+          <ZoneSaisie
+            texte={texte}
+            onTexte={setTexte}
+            fichiers={fichiers}
+            onFichiers={setFichiers}
+            onEnvoyer={envoyer}
+            onErreur={setErreur}
+            peutEnvoyer={pret}
+            envoiSansContenu={estDirect}
+            libelleEnvoi={libelleEnvoi}
+            envoi={envoi}
+            ariaLabel="Message"
+            placeholder={
+              estDiffusion
+                ? 'Écrivez un message pour chaque destinataire… '
+                : 'Écrivez un message… '
+            }
+          />
+        </div>
+      </footer>
     </div>
   )
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  ArrowLeft, ChevronDown, ChevronUp, Paperclip, Pencil, Reply,
+  ArrowLeft, ChevronDown, ChevronUp, Hash, Loader2, Paperclip, Pencil, Reply,
   Search, SendHorizontal, X, Smile,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -17,10 +17,6 @@ import Bulle, { BulleAnimee } from './Bulle'
 import FondDiscussion from './FondDiscussion'
 import NotificationsMenu from './NotificationsMenu'
 import ParametresGroupe from './ParametresGroupe'
-import {
-  avecAccuse, BandeauEngagement, EtiquetteCategorie,
-  minEcheanceLocale, PanneauSuivi, PanneauVersions, SelecteurCategorie,
-} from './SuiviMessage'
 
 const TYPES_ACCEPTES = '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.txt,.csv,.png,.jpg,.jpeg,.gif,.webp'
 const EXTENSIONS = new Set(TYPES_ACCEPTES.split(',').map((e) => e.slice(1)))
@@ -32,11 +28,9 @@ const HAUTEUR_MAX_TEXTAREA = 200
 
 const DELAI_GROUPE_MS = 5 * 60 * 1000
 const DISTANCE_BOUTON_BAS = 200
-const DECALAGE_SEPARATEUR = 76
-const HAUTEUR_BARRE_RECHERCHE = 48
+const DISTANCE_AUTO_LOAD = 200
 const MASQUE_BAS = 'linear-gradient(to bottom, #000 calc(100% - 28px), transparent)'
 
-/* Focus : action-600 existe dans index.css (lagon-400/500/600/700 n'existent pas) */
 const FOCUS =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action-600'
 
@@ -45,7 +39,7 @@ function extension(nom) {
 }
 
 function fusionner(anciens, nouveaux) {
-  if (nouveaux.length === 0) return []
+  if (nouveaux.length === 0) return anciens
   const min = nouveaux[0].reference_message
   return [...anciens.filter((m) => m.reference_message < min), ...nouveaux]
 }
@@ -69,6 +63,27 @@ function PointsEcriture() {
   )
 }
 
+function SqueletteMessages() {
+  return (
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 py-6" aria-hidden="true">
+      {[
+        { moi: false, w: '60%' },
+        { moi: false, w: '45%' },
+        { moi: true, w: '55%' },
+        { moi: false, w: '70%' },
+        { moi: true, w: '40%' },
+      ].map((b, i) => (
+        <div key={i} className={`flex ${b.moi ? 'justify-end' : 'justify-start'}`}>
+          <div
+            className="animate-pulse rounded-2xl bg-slate-200/80 dark:bg-slate-700/40"
+            style={{ width: b.w, height: 40 + (i % 3) * 8 }}
+          />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export default function Discussion({ conversation, onLu, onRetour }) {
   const { utilisateur } = useAuth()
   const ref = conversation.reference_conversation
@@ -85,12 +100,8 @@ export default function Discussion({ conversation, onLu, onRetour }) {
   const [erreur, setErreur] = useState('')
   const [survol, setSurvol] = useState(false)
 
-  const [categorie, setCategorie] = useState('NORMAL')
-  const [echeance, setEcheance] = useState('')
-
-  const [suiviPour, setSuiviPour] = useState(null)
-  const [versionsPour, setVersionsPour] = useState(null)
-  const [accuseEnCours, setAccuseEnCours] = useState(null)
+  const [chargementInitial, setChargementInitial] = useState(true)
+  const [chargementPrecedents, setChargementPrecedents] = useState(false)
 
   const [loin, setLoin] = useState(false)
   const [nouveaux, setNouveaux] = useState(0)
@@ -111,12 +122,22 @@ export default function Discussion({ conversation, onLu, onRetour }) {
   const champRechercheRef = useRef(null)
   const coller = useRef(true)
   const premiere = useRef(true)
-  const chargementInitial = useRef(true)
+  const animationInitiale = useRef(true)
   const derniereRef = useRef(null)
+  const chargementPrecedentsRef = useRef(false)
 
+  // ✅ NOUVEAU : détecte si l'utilisateur est proche du haut (pour cacher le bouton)
+  const [procheDuHaut, setProcheDuHaut] = useState(true)
+
+  const jeSuisMembre = conversation.participants?.some(
+    (p) => p.matricule === utilisateur.matricule
+  )
+  const estCanal = conversation.type === 'CANAL'
   const peutEcrire =
-    conversation.type !== 'DIFFUSION' ||
-    conversation.matricule_createur === utilisateur.matricule
+    estCanal
+      ? jeSuisMembre
+      : conversation.type !== 'DIFFUSION' ||
+        conversation.matricule_createur === utilisateur.matricule
 
   const charger = useCallback(async () => {
     try {
@@ -144,7 +165,16 @@ export default function Discussion({ conversation, onLu, onRetour }) {
   }, [ref, utilisateur.matricule, onLu])
 
   useEffect(() => {
-    charger()
+    let annule = false
+    setChargementInitial(true)
+    ;(async () => {
+      await charger()
+      if (!annule) {
+        setChargementInitial(false)
+        requestAnimationFrame(() => { animationInitiale.current = false })
+      }
+    })()
+    return () => { annule = true }
   }, [charger])
 
   const { typingUsers } = useConversationTempsReel(
@@ -242,18 +272,36 @@ export default function Discussion({ conversation, onLu, onRetour }) {
       if (nb > 0) setNouveaux((n) => n + nb)
     }
     derniereRef.current = Math.max(derniereRef.current ?? 0, dernier.reference_message)
-
-    chargementInitial.current = false
   }, [messages, utilisateur.matricule])
 
-  function surDefilement() {
+  /* ========== Scroll : auto-load + détection proche du haut ========== */
+  useEffect(() => {
     const el = zone.current
     if (!el) return
-    const distance = el.scrollHeight - el.scrollTop - el.clientHeight
-    coller.current = distance < 80
-    setLoin(distance > DISTANCE_BOUTON_BAS)
-    if (distance < 80) setNouveaux(0)
-  }
+
+    const surScroll = () => {
+      const distance = el.scrollHeight - el.scrollTop - el.clientHeight
+      coller.current = distance < 80
+      setLoin(distance > DISTANCE_BOUTON_BAS)
+      if (distance < 80) setNouveaux(0)
+
+      // ✅ Détecte si on est proche du haut (pour cacher le bouton fallback)
+      const procheHaut = el.scrollTop < DISTANCE_AUTO_LOAD * 2
+      setProcheDuHaut(procheHaut)
+
+      // Déclenche l'auto-load uniquement quand proche du haut
+      if (el.scrollTop < DISTANCE_AUTO_LOAD && peutPlus && !chargementPrecedentsRef.current && !chargementInitial) {
+        chargerPlus()
+      }
+    }
+
+    // ✅ Appel initial pour synchroniser l'état
+    surScroll()
+
+    el.addEventListener('scroll', surScroll, { passive: true })
+    return () => el.removeEventListener('scroll', surScroll)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [peutPlus, chargementInitial, messages[0]?.reference_message])
 
   function descendre() {
     const el = zone.current
@@ -264,6 +312,14 @@ export default function Discussion({ conversation, onLu, onRetour }) {
   }
 
   async function chargerPlus() {
+    if (chargementPrecedentsRef.current || !peutPlus || messages.length === 0) return
+    chargementPrecedentsRef.current = true
+    setChargementPrecedents(true)
+
+    const el = zone.current
+    const hauteurAvant = el?.scrollHeight ?? 0
+    const scrollTopAvant = el?.scrollTop ?? 0
+
     try {
       const { data } = await api.get(`/api/conversations/${ref}/messages`, {
         params: { avant: messages[0].reference_message },
@@ -273,10 +329,20 @@ export default function Discussion({ conversation, onLu, onRetour }) {
         const dateB = new Date(b.date_envoi).getTime()
         return dateA - dateB
       })
+
       setMessages((actuels) => [...tries, ...actuels])
       setPeutPlus(data.peut_charger_plus)
+
+      requestAnimationFrame(() => {
+        if (!el) return
+        const diff = el.scrollHeight - hauteurAvant
+        el.scrollTop = scrollTopAvant + diff
+      })
     } catch (e) {
       setErreur(messageErreur(e))
+    } finally {
+      chargementPrecedentsRef.current = false
+      setChargementPrecedents(false)
     }
   }
 
@@ -340,16 +406,10 @@ export default function Discussion({ conversation, onLu, onRetour }) {
         const donnees = new FormData()
         if (contenu) donnees.append('contenu', contenu)
         if (reponseA) donnees.append('reference_message_parent', reponseA.reference_message)
-        if (categorie !== 'NORMAL') donnees.append('categorie', categorie)
-        if (avecAccuse(categorie) && echeance) {
-          donnees.append('echeance', new Date(echeance).toISOString())
-        }
         fichiers.forEach((f) => donnees.append('fichiers[]', f))
         await api.post(`/api/conversations/${ref}/messages`, donnees)
         setFichiers([])
         setReponseA(null)
-        setCategorie('NORMAL')
-        setEcheance('')
       }
       setTexte('')
       coller.current = true
@@ -379,33 +439,6 @@ export default function Discussion({ conversation, onLu, onRetour }) {
     setFichiers([])
     setTexte(m.contenu ?? '')
     requestAnimationFrame(() => textareaRef.current?.focus())
-  }
-
-  async function accuser(m, statut) {
-    if (accuseEnCours !== null) return
-    setAccuseEnCours(m.reference_message)
-    setErreur('')
-    try {
-      const { data } = await api.post(`/api/messages/${m.reference_message}/prise-en-compte`, { statut })
-      setMessages((actuels) =>
-        actuels.map((x) =>
-          x.reference_message === m.reference_message
-            ? { ...x, ma_prise_en_compte: data.ma_prise_en_compte, lu_par_moi: true }
-            : x
-        )
-      )
-      onLu?.()
-    } catch (e) {
-      setErreur(messageErreur(e))
-    } finally {
-      setAccuseEnCours(null)
-    }
-  }
-
-  function majSuivi(reference, resume) {
-    setMessages((actuels) =>
-      actuels.map((x) => (x.reference_message === reference ? { ...x, suivi: resume } : x))
-    )
   }
 
   function reagir(m, emoji) {
@@ -506,16 +539,16 @@ export default function Discussion({ conversation, onLu, onRetour }) {
     }
   }
 
-  function changerCategorie(nouvelle) {
-    setCategorie(nouvelle)
-    if (!avecAccuse(nouvelle)) setEcheance('')
-  }
+  const autre = conversation.participants?.find((p) => p.matricule !== utilisateur.matricule)
+  const nbParticipants = conversation.participants?.length ?? 0
 
-  const autre = conversation.participants.find((p) => p.matricule !== utilisateur.matricule)
-  const sousTitre =
-    conversation.type === 'DIRECT'
+  const sousTitre = estCanal
+    ? `${nbParticipants} membre${nbParticipants > 1 ? 's' : ''}${
+        conversation.description_canal ? ` · ${conversation.description_canal}` : ''
+      }`
+    : conversation.type === 'DIRECT'
       ? autre?.poste
-      : `${conversation.participants.length} participants · ${conversation.participants.map((p) => p.prenom).join(', ')}`
+      : `${nbParticipants} participants · ${conversation.participants?.map((p) => p.prenom).join(', ')}`
 
   const peutEnvoyer = !envoi && (texte.trim() !== '' || fichiers.length > 0)
   const boutonBas = loin || nouveaux > 0
@@ -538,7 +571,17 @@ export default function Discussion({ conversation, onLu, onRetour }) {
     }),
   }))
 
-  // Si les paramètres du groupe sont ouverts, on affiche cette page à la place
+  // ✅ Calcul : le bouton fallback n'apparaît QUE si l'auto-load ne peut pas s'en charger.
+  // Conditions cumulatives :
+  // - plus rien à charger en cours (ni initial ni précédents)
+  // - il reste des messages à charger
+  // - l'utilisateur N'EST PAS déjà proche du haut (sinon auto-load gère)
+  const afficherBoutonFallback =
+    peutPlus &&
+    !chargementInitial &&
+    !chargementPrecedents &&
+    !procheDuHaut
+
   if (parametresOuverts && conversation.type === 'GROUPE') {
     return (
       <ParametresGroupe
@@ -564,7 +607,23 @@ export default function Discussion({ conversation, onLu, onRetour }) {
         </button>
 
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          {conversation.type === 'DIRECT' && autre?.matricule ? (
+          {estCanal ? (
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-xl text-blue-600 dark:bg-blue-100 dark:text-blue-800">
+                {conversation.emoji_canal === '#' || !conversation.emoji_canal ? (
+                  <Hash className="size-5" />
+                ) : (
+                  <span aria-hidden="true">{conversation.emoji_canal}</span>
+                )}
+              </span>
+              <div className="min-w-0">
+                <h2 className="truncate font-semibold leading-tight text-slate-900">
+                  #{conversation.identifiant_canal}
+                </h2>
+                {sousTitre && <p className="truncate text-xs text-slate-500">{sousTitre}</p>}
+              </div>
+            </div>
+          ) : conversation.type === 'DIRECT' && autre?.matricule ? (
             <Link
               to={`/utilisateurs/${autre.matricule}`}
               className={`-mx-2 flex min-w-0 items-center gap-3 rounded-lg px-2 py-1 transition hover:bg-slate-900/5 ${FOCUS}`}
@@ -627,8 +686,7 @@ export default function Discussion({ conversation, onLu, onRetour }) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.15, ease: [0.4, 0, 0.2, 1] }}
-            className="absolute inset-x-0 top-16 z-20 flex items-center gap-2 border-b border-slate-200/70 bg-papier/90 px-4 backdrop-blur-xl md:px-6"
-            style={{ height: HAUTEUR_BARRE_RECHERCHE }}
+            className="absolute inset-x-0 top-16 z-20 flex h-12 items-center gap-2 border-b border-slate-200/70 bg-papier/90 px-4 backdrop-blur-xl md:px-6"
           >
             <Search className="size-4 shrink-0 text-slate-500" aria-hidden="true" />
             <input
@@ -686,117 +744,124 @@ export default function Discussion({ conversation, onLu, onRetour }) {
         <div
           className="defilement-fin flex flex-1 flex-col overflow-y-auto px-4 pb-8 pt-20 md:px-6"
           ref={zone}
-          onScroll={surDefilement}
           style={{ WebkitMaskImage: MASQUE_BAS, maskImage: MASQUE_BAS }}
         >
-          {peutPlus && (
-            <Bouton className="mb-2 self-center text-xs" onClick={chargerPlus}>
-              Charger les messages précédents
-            </Bouton>
-          )}
-          {messages.length === 0 && (
-            <p className="py-10 text-center text-sm text-slate-500">Aucun message. Écrivez le premier !</p>
-          )}
+          <div className="mx-auto flex w-full max-w-4xl flex-col">
 
-          {jours.map((jour) => (
-            <section key={jour.cle} className="flex flex-col">
-              <div
-                className="sticky z-10 my-2 self-center rounded-full bg-papier/80 px-3 py-1 text-xs font-medium text-slate-600 shadow-sm backdrop-blur-md"
-                style={{
-                  top: rechercheOuverte ? DECALAGE_SEPARATEUR + HAUTEUR_BARRE_RECHERCHE : DECALAGE_SEPARATEUR,
-                }}
-              >
-                {jour.label}
+            {/* Indicateur de chargement des anciens messages */}
+            {chargementPrecedents && (
+              <div className="flex justify-center py-3" role="status" aria-live="polite">
+                <Loader2 className="size-5 animate-spin text-slate-400" aria-hidden="true" />
+                <span className="sr-only">Chargement des messages précédents…</span>
               </div>
-
-              <AnimatePresence initial={!chargementInitial.current}>
-                {jour.items.map(({ m, premier, debutJour }) => {
-                  const estCourant = m.reference_message === courant
-                  const correspond = ensembleResultats.has(m.reference_message)
-                  const moi = m.expediteur?.matricule === utilisateur.matricule
-                  const etiquette = m.categorie && m.categorie !== 'NORMAL'
-                  return (
-                    <div
-                      key={m.reference_message}
-                      id={`msg-${m.reference_message}`}
-                      className={`-mx-2 rounded-xl px-2 transition-colors duration-300 ${
-                        debutJour ? 'mt-1' : premier ? 'mt-3' : 'mt-0.5'
-                      } ${
-                        estCourant
-                          ? 'bg-yellow-200/50 dark:bg-yellow-400/15'
-                          : correspond
-                            ? 'bg-yellow-200/25 dark:bg-yellow-400/[0.07]'
-                            : ''
-                      }`}
-                    >
-                      {/* Conteneur qui empile l'étiquette et la bulle */}
-                      <div className={`flex flex-col ${moi ? 'items-end' : 'items-start'}`}>
-                        {/* L'étiquette est au-dessus, alignée du même côté que la bulle */}
-                        {etiquette && (
-                          <div className="mb-1 mr-1">
-                            <EtiquetteCategorie message={m} moi={moi} />
-                          </div>
-                        )}
-
-                        {/* La bulle est en dessous */}
-                        <BulleAnimee>
-                          <Bulle
-                            m={m}
-                            moi={moi}
-                            conversation={conversation}
-                            premierDuGroupe={premier}
-                            onRepondre={(msg) => {
-                              setEdition(null)
-                              setReponseA(msg)
-                              requestAnimationFrame(() => textareaRef.current?.focus())
-                            }}
-                            onModifier={modifier}
-                            onSupprimer={supprimer}
-                            onReagir={reagir}
-                            onOuvrirEmoji={ouvrirPickerEmoji}
-                          />
-
-                          <BandeauEngagement
-                            message={m}
-                            moi={moi}
-                            enCours={accuseEnCours === m.reference_message}
-                            onAccuser={(statut) => accuser(m, statut)}
-                            onSuivre={() => setSuiviPour(m)}
-                            onVersions={() => setVersionsPour(m)}
-                          />
-                        </BulleAnimee>
-                      </div>
-                    </div>
-                  )
-                })}
-              </AnimatePresence>
-            </section>
-          ))}
-
-          <AnimatePresence>
-            {typingUsers.length > 0 && (
-              <motion.div
-                key="ecriture"
-                role="status"
-                initial={{ opacity: 0, y: 6, scale: 0.95 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 6, scale: 0.95 }}
-                transition={{ duration: 0.18 }}
-                className="mt-3 inline-flex items-center gap-2 self-start rounded-2xl rounded-tl-md bg-papier px-3.5 py-2.5 shadow-sm ring-1 ring-slate-200"
-              >
-                <PointsEcriture />
-                {conversation.type !== 'DIRECT' && (
-                  <span className="text-xs text-slate-500" aria-hidden="true">
-                    {typingUsers.map((u) => u.nom_complet).join(', ')}
-                  </span>
-                )}
-                <span className="sr-only">
-                  {typingUsers.map((u) => u.nom_complet).join(', ')}
-                  {typingUsers.length > 1 ? ' sont en train d’écrire…' : ' est en train d’écrire…'}
-                </span>
-              </motion.div>
             )}
-          </AnimatePresence>
+
+            {/* ✅ Bouton fallback : uniquement si l'auto-load ne peut pas s'en charger.
+                Caché tant que chargementInitial, chargementPrecedents, ou si on est déjà proche du haut. */}
+            {afficherBoutonFallback && (
+              <Bouton
+                className="mb-2 self-center text-xs"
+                onClick={chargerPlus}
+                aria-label="Charger les messages précédents"
+              >
+                Charger les messages précédents
+              </Bouton>
+            )}
+
+            {/* Chargement initial : skeleton */}
+            {chargementInitial && messages.length === 0 && <SqueletteMessages />}
+
+            {/* Aucun message ET chargement terminé */}
+            {!chargementInitial && messages.length === 0 && (
+              <div className="flex flex-col items-center gap-2 py-16 text-center">
+                <div className="flex size-14 items-center justify-center rounded-full bg-slate-100 text-slate-400 dark:bg-slate-700/40">
+                  <Hash className="size-6" aria-hidden="true" />
+                </div>
+                <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Aucun message pour l’instant
+                </p>
+                <p className="max-w-xs text-xs text-slate-500">
+                  {peutEcrire ? 'Écrivez le premier message ci-dessous.' : 'Vous pourrez participer dès que vous aurez rejoint cet espace.'}
+                </p>
+              </div>
+            )}
+
+            {jours.map((jour) => (
+              <section key={jour.cle} className="flex flex-col">
+                <div className="my-2 self-center rounded-full bg-papier/80 px-3 py-1 text-xs font-medium text-slate-600 shadow-sm backdrop-blur-md">
+                  {jour.label}
+                </div>
+
+                <AnimatePresence initial={!animationInitiale.current}>
+                  {jour.items.map(({ m, premier, debutJour }) => {
+                    const estCourant = m.reference_message === courant
+                    const correspond = ensembleResultats.has(m.reference_message)
+                    const moi = m.expediteur?.matricule === utilisateur.matricule
+                    return (
+                      <div
+                        key={m.reference_message}
+                        id={`msg-${m.reference_message}`}
+                        className={`-mx-2 rounded-xl px-2 transition-colors duration-300 ${
+                          debutJour ? 'mt-1' : premier ? 'mt-3' : 'mt-0.5'
+                        } ${
+                          estCourant
+                            ? 'bg-yellow-200/50 dark:bg-yellow-400/15'
+                            : correspond
+                              ? 'bg-yellow-200/25 dark:bg-yellow-400/[0.07]'
+                              : ''
+                        }`}
+                      >
+                        <div className={`flex w-full flex-col ${moi ? 'items-end' : 'items-start'}`}>
+                          <BulleAnimee>
+                            <Bulle
+                              m={m}
+                              moi={moi}
+                              conversation={conversation}
+                              premierDuGroupe={premier}
+                              onRepondre={(msg) => {
+                                setEdition(null)
+                                setReponseA(msg)
+                                requestAnimationFrame(() => textareaRef.current?.focus())
+                              }}
+                              onModifier={modifier}
+                              onSupprimer={supprimer}
+                              onReagir={reagir}
+                              onOuvrirEmoji={ouvrirPickerEmoji}
+                            />
+                          </BulleAnimee>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </AnimatePresence>
+              </section>
+            ))}
+
+            <AnimatePresence>
+              {typingUsers.length > 0 && (
+                <motion.div
+                  key="ecriture"
+                  role="status"
+                  initial={{ opacity: 0, y: 6, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 6, scale: 0.95 }}
+                  transition={{ duration: 0.18 }}
+                  className="mt-3 inline-flex items-center gap-2 self-start rounded-2xl rounded-tl-md bg-papier px-3.5 py-2.5 shadow-sm ring-1 ring-slate-200"
+                >
+                  <PointsEcriture />
+                  {conversation.type !== 'DIRECT' && (
+                    <span className="text-xs text-slate-500" aria-hidden="true">
+                      {typingUsers.map((u) => u.nom_complet).join(', ')}
+                    </span>
+                  )}
+                  <span className="sr-only">
+                    {typingUsers.map((u) => u.nom_complet).join(', ')}
+                    {typingUsers.length > 1 ? ' sont en train d’écrire…' : ' est en train d’écrire…'}
+                  </span>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
         </div>
 
         <AnimatePresence>
@@ -839,20 +904,9 @@ export default function Discussion({ conversation, onLu, onRetour }) {
         document.body
       )}
 
-      {suiviPour && (
-        <PanneauSuivi
-          message={suiviPour}
-          onFermer={() => setSuiviPour(null)}
-          onActualise={majSuivi}
-        />
-      )}
-      {versionsPour && (
-        <PanneauVersions message={versionsPour} onFermer={() => setVersionsPour(null)} />
-      )}
-
       {peutEcrire ? (
         <footer className="shrink-0 px-4 pb-4 pt-2 md:px-6">
-          <div className="mx-auto w-full max-w-3xl">
+          <div className="mx-auto w-full max-w-4xl">
             {erreur && (
               <p className="mb-2 px-2 text-sm text-red-600 dark:text-red-400" role="alert">{erreur}</p>
             )}
@@ -883,37 +937,6 @@ export default function Discussion({ conversation, onLu, onRetour }) {
                   >
                     <X className="size-4" aria-hidden="true" />
                   </button>
-                </div>
-              )}
-
-              {!edition && avecAccuse(categorie) && (
-                <div
-                  className={`mx-3 mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-3 py-2 text-xs ${
-                    categorie === 'URGENT'
-                      ? 'bg-red-50 text-red-900 dark:bg-red-500/15 dark:text-red-200'
-                      : 'bg-amber-50 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200'
-                  }`}
-                >
-                  <span className="min-w-0 flex-1">Les destinataires devront accuser réception de ce message.</span>
-                  <label className="flex items-center gap-2">
-                    <span className="font-medium">Échéance</span>
-                    <input
-                      type="datetime-local"
-                      value={echeance}
-                      min={minEcheanceLocale()}
-                      onChange={(e) => setEcheance(e.target.value)}
-                      className="rounded-md border border-slate-300 bg-papier px-2 py-1 text-xs text-slate-900 focus:border-action-500 focus:outline-none focus:ring-2 focus:ring-action-500/20"
-                    />
-                  </label>
-                  {echeance && (
-                    <button
-                      type="button"
-                      onClick={() => setEcheance('')}
-                      className={`font-semibold underline-offset-2 hover:underline ${FOCUS}`}
-                    >
-                      Retirer
-                    </button>
-                  )}
                 </div>
               )}
 
@@ -982,8 +1005,6 @@ export default function Discussion({ conversation, onLu, onRetour }) {
                   <Smile className="size-[18px]" aria-hidden="true" />
                 </button>
 
-                {!edition && <SelecteurCategorie categorie={categorie} onChange={changerCategorie} />}
-
                 <span className="flex-1" />
 
                 {texte.length > MAX_CARACTERES * 0.9 && (
@@ -1032,7 +1053,9 @@ export default function Discussion({ conversation, onLu, onRetour }) {
       ) : (
         <footer className="shrink-0 border-t border-slate-200 bg-papier p-4 text-center text-sm text-slate-600">
           {erreur && <p className="mb-2 text-red-600 dark:text-red-400" role="alert">{erreur}</p>}
-          Diffusion : seul le créateur peut écrire dans cette conversation.
+          {estCanal
+            ? 'Vous n\'êtes pas membre de ce canal. Rejoignez-le pour participer.'
+            : 'Diffusion : seul le créateur peut écrire dans cette conversation.'}
         </footer>
       )}
     </div>

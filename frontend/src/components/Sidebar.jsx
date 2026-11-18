@@ -1,69 +1,50 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import {
-  Bell,
   ChevronLeft,
   ChevronRight,
-  ClipboardCheck,
   Contact,
   FolderOpen,
+  Hash,
   LayoutDashboard,
   LogOut,
-  MessagesSquare,
-  Search,
+  MessageCircle,
+  Shapes,
   ShieldCheck,
+  Star,
   Users,
-  X,
 } from 'lucide-react'
-import api from '../api'
 import { useAuth } from '../AuthContext'
 import { useMessagerie } from '../MessagerieContext'
+import useFavoris from '../hooks/useFavoris'
 import { salleDe } from '../salle'
 import { Avatar } from './ui'
 import ConfirmationModal from './ConfirmationModal'
+import NavigationMobile from './NavigationMobile'
 
 const LOGO = '/assets/fulmar-logo.png'
-const AFFICHER_RECHERCHE = false
-const NB_RECENTS = 4
+const NB_ESPACES = 5
 
-const EVENEMENT_BADGES = 'fulmar:badges'
-const INTERVALLE_BADGES = 60_000
-const DELAI_MIN_BADGES = 10_000
+/* Page qui centralise groupes et canaux (consultation, création, gestion) */
+const ROUTE_ESPACES = '/canaux'
 
-const SECTIONS = [
-  {
-    cle: 'espace-travail',
-    titre: null,
-    entrees: [
-      { cle: 'dashboard', to: '/', end: true, libelle: 'Tableau de bord', texteCourt: 'Accueil', icone: LayoutDashboard },
-      { cle: 'conversations', to: '/conversations', libelle: 'Conversations', texteCourt: 'Messages', icone: MessagesSquare, badge: 'messagerie' },
-      { cle: 'a-traiter', to: '/a-traiter', libelle: 'À traiter', texteCourt: 'Actions', icone: ClipboardCheck, badge: 'actions' },
-      { cle: 'documents', to: '/documents', libelle: 'Documents', texteCourt: 'Fichiers', icone: FolderOpen },
-      { cle: 'notifications', to: '/notifications', libelle: 'Notifications', texteCourt: 'Alertes', icone: Bell, badge: 'notifications' },
-      { cle: 'annuaire', to: '/annuaire', libelle: 'Annuaire', texteCourt: 'Annuaire', icone: Contact },
-    ],
-  },
-  {
-    cle: 'administration',
-    titre: 'Système',
-    reservee: true,
-    entrees: [
-      { cle: 'admin', to: '/admin', libelle: 'Administration', texteCourt: 'Admin', icone: ShieldCheck },
-    ],
-  },
+const TYPES_ESPACE = ['GROUPE', 'CANAL']
+
+const ENTREES = [
+  { cle: 'dashboard', to: '/', end: true, libelle: 'Tableau de bord', texteCourt: 'Accueil', icone: LayoutDashboard },
+  { cle: 'messages', to: '/conversations', libelle: 'Conversations', texteCourt: 'Messages', icone: MessageCircle, badge: 'messages' },
+  { cle: 'espaces', to: ROUTE_ESPACES, libelle: 'Groupes & canaux', texteCourt: 'Espaces', icone: Shapes, badge: 'espaces' },
+  { cle: 'documents', to: '/documents', libelle: 'Fichiers', texteCourt: 'Fichiers', icone: FolderOpen },
+  { cle: 'annuaire', to: '/annuaire', libelle: 'Annuaire', texteCourt: 'Annuaire', icone: Contact },
+  { cle: 'admin', to: '/admin', libelle: 'Administration', texteCourt: 'Admin', icone: ShieldCheck, reservee: true },
 ]
 
-/* ------------------------------------------------------------
-   Couleurs de la sidebar : tokens `nav-*` définis dans le CSS
-   (@theme static), non surchargés par [data-theme="dark"].
-   La sidebar reste donc identique en mode clair et sombre.
-   ------------------------------------------------------------ */
 const ANNEAU_FOCUS =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nav-accent focus-visible:ring-offset-2 focus-visible:ring-offset-nav-900'
 
 /* ============================================================
-   Utilitaires et hooks
+   Utilitaires
    ============================================================ */
 function trouverEntreeActive(entrees, pathname, salle) {
   let meilleure = null
@@ -90,101 +71,20 @@ function useBureau() {
   return bureau
 }
 
-function useCompteurs(actif, pathname) {
-  const [compteurs, setCompteurs] = useState({
-    actions: { n: 0, urgent: false },
-    notifications: { n: 0, urgent: false },
-  })
-  const dernier = useRef(0)
-
-  const charger = useCallback(async (force = false) => {
-    if (document.visibilityState !== 'visible') return
-    if (!force && Date.now() - dernier.current < DELAI_MIN_BADGES) return
-    dernier.current = Date.now()
-
-    const [actions, notifications] = await Promise.allSettled([
-      api.get('/api/actions'),
-      api.get('/api/notifications'),
-    ])
-
-    setCompteurs((precedent) => {
-      const suivant = { ...precedent }
-
-      if (actions.status === 'fulfilled') {
-        const d = actions.value.data
-        const liste = d?.actions ?? []
-        suivant.actions = {
-          n: d?.en_attente ?? liste.length,
-          urgent: liste.some((a) => a.en_retard),
-        }
-      }
-
-      if (notifications.status === 'fulfilled') {
-        const d = notifications.value.data
-        const liste = Array.isArray(d) ? d : (d?.data ?? [])
-        const nonLues = liste.filter((n) => !n.est_lue)
-        suivant.notifications = {
-          n: nonLues.length,
-          urgent: nonLues.some((n) => n.type === 'action_requise'),
-        }
-      }
-
-      return suivant
-    })
-  }, [])
-
-  useEffect(() => {
-    if (!actif) return undefined
-    charger()
-    const timer = setInterval(() => charger(true), INTERVALLE_BADGES)
-    const surRetour = () => charger()
-    const surDemande = () => charger(true)
-    document.addEventListener('visibilitychange', surRetour)
-    window.addEventListener(EVENEMENT_BADGES, surDemande)
-    return () => {
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', surRetour)
-      window.removeEventListener(EVENEMENT_BADGES, surDemande)
-    }
-  }, [actif, charger])
-
-  useEffect(() => {
-    if (actif) charger()
-  }, [actif, pathname, charger])
-
-  return compteurs
-}
-
-function infoConversation(c, moi) {
-  if (c.type === 'DIRECT') {
-    const autre = c.participants?.find((p) => p.matricule !== moi?.matricule)
-    return {
-      prenom: autre?.prenom ?? c.titre ?? '',
-      nom: autre?.nom ?? '',
-      photo: autre?.photo_url ?? null,
-      groupe: false,
-    }
-  }
-  return { prenom: c.titre || 'Groupe', nom: '', photo: c.photo_url ?? null, groupe: true }
-}
-
 /* ============================================================
    Pastille de compteur
-   Normal : orange (nav-badge, #d9461a) / Urgent : rouge 600
    ============================================================ */
-function Pastille({ valeur, urgent, compacte }) {
+function Pastille({ valeur, compacte }) {
   if (!valeur || valeur <= 0) return null
   const texte = valeur > 99 ? '99+' : valeur
   return (
     <span
-      className={`flex items-center justify-center rounded-full font-bold text-white ${
-        urgent ? 'bg-red-600' : 'bg-nav-badge'
-      } ${
+      className={`flex items-center justify-center rounded-full bg-nav-badge font-bold text-white ${
         compacte
           ? 'absolute right-1 top-1 h-4 min-w-4 px-1 text-[9px] ring-2 ring-nav-900'
           : 'h-5 min-w-5 px-1.5 text-[11px]'
       }`}
-      aria-label={`${valeur} élément${valeur > 1 ? 's' : ''} en attente`}
+      aria-label={`${valeur} élément${valeur > 1 ? 's' : ''} non lu${valeur > 1 ? 's' : ''}`}
     >
       {texte}
     </span>
@@ -192,7 +92,7 @@ function Pastille({ valeur, urgent, compacte }) {
 }
 
 /* ============================================================
-   Infobulle (mode replié)
+   Infobulle
    ============================================================ */
 function InfoBulle({ texte, actif, children, className = 'block' }) {
   const [pos, setPos] = useState(null)
@@ -235,9 +135,8 @@ function InfoBulle({ texte, actif, children, className = 'block' }) {
 /* ============================================================
    Entrée de navigation
    ============================================================ */
-function Entree({ entree, actif, badge, replie, onClick }) {
+function Entree({ entree, actif, valeur = 0, replie }) {
   const Icone = entree.icone
-  const valeur = badge?.n ?? 0
   const texteInfo = valeur > 0 ? `${entree.libelle} (${valeur})` : entree.libelle
 
   return (
@@ -245,7 +144,6 @@ function Entree({ entree, actif, badge, replie, onClick }) {
       <NavLink
         to={entree.to}
         end={entree.end}
-        onClick={onClick}
         className={`group relative flex items-center rounded-xl transition-colors duration-200 ${ANNEAU_FOCUS} ${
           replie ? 'h-14 flex-col justify-center gap-0.5 px-1' : 'h-11 gap-3 px-3'
         } ${
@@ -273,80 +171,83 @@ function Entree({ entree, actif, badge, replie, onClick }) {
         ) : (
           <>
             <span className="flex-1 truncate">{entree.libelle}</span>
-            <Pastille valeur={valeur} urgent={badge?.urgent} />
+            <Pastille valeur={valeur} />
           </>
         )}
 
-        {replie && <Pastille valeur={valeur} urgent={badge?.urgent} compacte />}
+        {replie && <Pastille valeur={valeur} compacte />}
       </NavLink>
     </InfoBulle>
   )
 }
 
 /* ============================================================
-   Section « Récents »
+   Accès rapide : favoris, ou récents si aucun favori
    ============================================================ */
-function Recents({ conversations, moi, replie, onClick }) {
-  const liste = (conversations ?? []).slice(0, NB_RECENTS)
-  if (liste.length === 0) return null
+function IconeEspace({ espace }) {
+  if (espace.type === 'CANAL') {
+    return espace.emoji_canal && espace.emoji_canal !== '#' ? (
+      <span aria-hidden="true">{espace.emoji_canal}</span>
+    ) : (
+      <Hash className="size-3.5" aria-hidden="true" />
+    )
+  }
+  return <Users className="size-3.5" aria-hidden="true" />
+}
+
+function nomEspace(espace) {
+  return espace.type === 'CANAL' ? espace.identifiant_canal : espace.titre
+}
+
+function AccesRapide({ espaces, titre, estFavoris, replie, pathname, nonLus }) {
+  if (replie && espaces.length === 0) return null
 
   return (
-    <section aria-label="Conversations récentes" className={replie ? 'mt-3' : 'mt-4'}>
-      {replie && <div className="mx-3 mb-3 border-t border-white/10" />}
-
+    <section aria-label={titre} className="mt-3 border-t border-white/10 pt-3">
       {!replie && (
-        <div className="mb-2 flex items-center justify-between px-4">
-          <h2 className="text-[11px] font-bold uppercase tracking-[0.16em] text-white/55">Récents</h2>
+        <div className="mb-1 flex items-center justify-between px-4">
           <Link
-            to="/conversations"
-            onClick={onClick}
-            className={`rounded text-[11px] font-bold uppercase tracking-wider text-nav-accent transition-colors hover:text-white ${ANNEAU_FOCUS}`}
+            to={ROUTE_ESPACES}
+            className={`flex items-center gap-1.5 rounded-md text-[11px] font-bold uppercase tracking-[0.16em] text-white/55 transition hover:text-white ${ANNEAU_FOCUS}`}
+            title="Voir tous les groupes et canaux"
           >
-            Tout voir
+            {estFavoris && <Star className="size-3 fill-current" aria-hidden="true" />}
+            {titre}
           </Link>
         </div>
       )}
 
-      <ul className={replie ? 'flex flex-col items-center gap-2' : 'space-y-1 px-2'}>
-        {liste.map((c) => {
-          const info = infoConversation(c, moi)
-          const nonLus = c.non_lus ?? 0
-          const titre = c.titre || info.prenom
+      <ul className={replie ? 'flex flex-col items-center gap-2' : 'space-y-0.5 px-2'}>
+        {espaces.length === 0 && !replie && (
+          <li className="px-2 py-1.5 text-[11px] text-white/40">
+            Aucun groupe ni canal.{' '}
+            <Link to={ROUTE_ESPACES} className="text-nav-accent hover:text-white">
+              Découvrir →
+            </Link>
+          </li>
+        )}
 
+        {espaces.map((c) => {
+          const actif = pathname === `/conversations/${c.reference_conversation}`
+          const nom = nomEspace(c)
+          const n = nonLus.has(c.reference_conversation) ? (c.non_lus > 0 ? c.non_lus : 1) : 0
           return (
             <li key={c.reference_conversation}>
-              <InfoBulle texte={titre} actif={replie}>
+              <InfoBulle texte={c.type === 'CANAL' ? `#${nom}` : nom} actif={replie}>
                 <NavLink
                   to={`/conversations/${c.reference_conversation}`}
-                  onClick={onClick}
-                  className={({ isActive }) =>
-                    `relative flex items-center transition-colors ${ANNEAU_FOCUS} ${
-                      replie
-                        ? `size-12 justify-center rounded-full ${isActive ? 'bg-white/10' : 'hover:bg-white/5'}`
-                        : `h-10 gap-3 rounded-xl px-2 ${isActive ? 'bg-white/10' : 'hover:bg-white/5'}`
-                    }`
-                  }
+                  className={`relative flex items-center transition-colors ${ANNEAU_FOCUS} ${
+                    replie
+                      ? `size-12 justify-center rounded-full ${actif ? 'bg-white/10' : 'hover:bg-white/5'}`
+                      : `h-9 gap-2.5 rounded-lg px-2 ${actif ? 'bg-white/10 text-white' : 'text-white/70 hover:bg-white/5 hover:text-white'}`
+                  }`}
                 >
-                  <Avatar prenom={info.prenom} nom={info.nom} photoUrl={info.photo} taille="sm" />
-
-                  {!replie && (
-                    <>
-                      <span
-                        className={`flex-1 truncate text-sm ${
-                          nonLus > 0 ? 'font-semibold text-white' : 'font-medium text-white/70'
-                        }`}
-                      >
-                        {titre}
-                      </span>
-                      {nonLus > 0 ? (
-                        <Pastille valeur={nonLus} />
-                      ) : (
-                        info.groupe && <Users className="size-3.5 shrink-0 text-white/40" aria-hidden="true" />
-                      )}
-                    </>
-                  )}
-
-                  {replie && nonLus > 0 && (
+                  <span className="flex size-5 shrink-0 items-center justify-center text-sm">
+                    <IconeEspace espace={c} />
+                  </span>
+                  {!replie && <span className="flex-1 truncate text-sm font-medium">{nom}</span>}
+                  {!replie && n > 0 && <Pastille valeur={n} />}
+                  {replie && n > 0 && (
                     <span
                       className="absolute right-1 top-1 size-2.5 rounded-full bg-nav-badge ring-2 ring-nav-900"
                       aria-hidden="true"
@@ -363,73 +264,82 @@ function Recents({ conversations, moi, replie, onClick }) {
 }
 
 /* ============================================================
-   Sidebar
+   Sidebar (grand écran) + barre de navigation du bas (petit écran)
    ============================================================ */
-export default function Sidebar({ ouvert, onFermer, replie: repliePrefere, onBasculerRepli }) {
+export default function Sidebar({ replie: repliePrefere, onBasculerRepli }) {
   const { utilisateur, deconnexion } = useAuth()
-  const { conversations, conversationsNonLues } = useMessagerie()
+  const { conversations, canaux, conversationsNonLues } = useMessagerie()
+  const { favoris } = useFavoris(utilisateur?.matricule)
   const { pathname } = useLocation()
-  const navigate = useNavigate()
   const bureau = useBureau()
 
   const [confirmationOuverte, setConfirmationOuverte] = useState(false)
   const [deconnexionEnCours, setDeconnexionEnCours] = useState(false)
-  const [recherche, setRecherche] = useState('')
-  const champRecherche = useRef(null)
 
-  const replie = Boolean(repliePrefere) && bureau
+  const replie = Boolean(repliePrefere)
 
   const estAdmin = utilisateur?.role?.libelle === 'Administrateur'
   const salle = salleDe(pathname)
-  const compteurs = useCompteurs(Boolean(utilisateur), pathname)
+
+  // Tous les groupes et canaux, sans doublon (les plus récents d'abord, comme la liste)
+  const espaces = useMemo(() => {
+    const vus = new Set()
+    const liste = []
+    for (const c of [...(conversations ?? []), ...(canaux ?? []).map((x) => ({ type: 'CANAL', ...x }))]) {
+      if (!TYPES_ESPACE.includes(c.type) || vus.has(c.reference_conversation)) continue
+      vus.add(c.reference_conversation)
+      liste.push(c)
+    }
+    return liste
+  }, [conversations, canaux])
+
+  // Conversations non lues, séparées en messages directs / groupes et canaux
+  const nonLus = useMemo(
+    () => new Set((conversationsNonLues ?? []).map((x) => x?.reference_conversation ?? x)),
+    [conversationsNonLues],
+  )
+  const typeDe = useMemo(() => {
+    const t = new Map()
+    for (const c of conversations ?? []) t.set(c.reference_conversation, c.type)
+    for (const c of espaces) t.set(c.reference_conversation, c.type)
+    return t
+  }, [conversations, espaces])
+
+  let nbMessages = 0
+  let nbEspaces = 0
+  for (const ref of nonLus) {
+    if (TYPES_ESPACE.includes(typeDe.get(ref))) nbEspaces += 1
+    else nbMessages += 1
+  }
+
+  // Favoris (dans l'ordre où ils ont été ajoutés), sinon les récents
+  const favorisPresents = favoris
+    .map((ref) => espaces.find((c) => c.reference_conversation === ref))
+    .filter(Boolean)
+  const estFavoris = favorisPresents.length > 0
+  const accesRapide = (estFavoris ? favorisPresents : espaces).slice(0, NB_ESPACES)
 
   useEffect(() => {
     document.documentElement.dataset.salle = salle
   }, [salle])
 
-  const sections = SECTIONS.filter((s) => !s.reservee || estAdmin)
-  const entreeActive = trouverEntreeActive(sections.flatMap((s) => s.entrees), pathname, salle)
+  const entrees = ENTREES.filter((e) => !e.reservee || estAdmin)
 
-  const badges = {
-    messagerie: { n: conversationsNonLues.length, urgent: false },
-    actions: compteurs.actions,
-    notifications: compteurs.notifications,
-  }
+  const cleActive = trouverEntreeActive(entrees, pathname, salle)?.cle
 
-  useEffect(() => {
-    if (!ouvert || bureau) return undefined
-    const surTouche = (e) => {
-      if (e.key === 'Escape') onFermer()
-    }
-    const ancien = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    document.addEventListener('keydown', surTouche)
-    return () => {
-      document.body.style.overflow = ancien
-      document.removeEventListener('keydown', surTouche)
-    }
-  }, [ouvert, bureau, onFermer])
+  const valeurs = { messages: nbMessages + nbEspaces, espaces: 0 }
 
   useEffect(() => {
     function surTouche(e) {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
-      const touche = e.key.toLowerCase()
-      if (touche === 'b' && bureau && !estSaisie(e.target)) {
+      if (e.key.toLowerCase() === 'b' && bureau && !estSaisie(e.target)) {
         e.preventDefault()
         onBasculerRepli()
-      }
-      if (touche === 'k' && AFFICHER_RECHERCHE && champRecherche.current) {
-        e.preventDefault()
-        champRecherche.current.focus()
       }
     }
     document.addEventListener('keydown', surTouche)
     return () => document.removeEventListener('keydown', surTouche)
   }, [bureau, onBasculerRepli])
-
-  const fermerMobile = () => {
-    if (!bureau) onFermer()
-  }
 
   async function confirmerDeconnexion() {
     setDeconnexionEnCours(true)
@@ -441,72 +351,35 @@ export default function Sidebar({ ouvert, onFermer, replie: repliePrefere, onBas
     }
   }
 
-  function lancerRecherche(e) {
-    e.preventDefault()
-    const terme = recherche.trim()
-    if (!terme) return
-    navigate(`/conversations?q=${encodeURIComponent(terme)}`)
-    setRecherche('')
-    fermerMobile()
-  }
-
   return (
     <>
-      {ouvert && !bureau && (
-        <div
-          className="fixed inset-0 z-30 bg-black/60 backdrop-blur-sm"
-          onClick={onFermer}
-          aria-hidden="true"
-        />
-      )}
-
-      {/* Fond identique en clair et en sombre. En sombre, une fine bordure
-          sépare la sidebar du contenu (les deux fonds sont très proches). */}
+      {/* ===== Grand écran : barre latérale ===== */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex shrink-0 flex-col bg-nav-900 transition-[width,transform] duration-200 dark:border-r dark:border-white/10 lg:relative lg:translate-x-0 ${
+        className={`hidden shrink-0 flex-col bg-nav-900 transition-[width] duration-200 dark:border-r dark:border-white/10 lg:relative lg:flex ${
           replie ? 'w-20' : 'w-64'
-        } ${ouvert ? 'translate-x-0' : '-translate-x-full'}`}
+        }`}
         aria-label="Navigation principale"
       >
-        {/* ===== En-tête (Logo, Nom, Repli, Fermer mobile) ===== */}
-        <div
-          className={`flex items-center ${
-            replie ? 'justify-center pt-5' : 'gap-2 pl-4 pr-3 pt-6 lg:pr-0'
-          }`}
-        >
-          {/* Logo masqué quand replié pour gagner de l'espace */}
+        {/* ===== En-tête ===== */}
+        <div className={`flex items-center ${replie ? 'justify-center pt-5' : 'gap-2 pl-4 pt-6'}`}>
           {!replie && (
-            <img
-              src={LOGO}
-              alt=""
-              className="size-9 shrink-0"
-              style={{ filter: 'brightness(0) invert(1)' }}
-            />
+            <>
+              <img
+                src={LOGO}
+                alt=""
+                className="size-9 shrink-0"
+                style={{ filter: 'brightness(0) invert(1)' }}
+              />
+              <span className="flex-1 font-display text-xl font-extrabold leading-none text-white">
+                Fulmar
+              </span>
+            </>
           )}
 
-          {!replie && (
-            <span className="flex-1 font-display text-xl font-extrabold leading-none text-white">
-              Fulmar
-            </span>
-          )}
-
-          {/* Fermer (mobile uniquement) */}
-          {!replie && (
-            <button
-              type="button"
-              className={`rounded-lg p-1.5 text-white/60 transition-colors hover:bg-white/10 hover:text-white lg:hidden ${ANNEAU_FOCUS}`}
-              onClick={onFermer}
-              aria-label="Fermer le menu"
-            >
-              <X className="size-5" />
-            </button>
-          )}
-
-          {/* Replier / Déplier (bureau uniquement) */}
           <button
             type="button"
             onClick={onBasculerRepli}
-            className={`hidden h-9 shrink-0 items-center justify-center bg-white/10 text-white/80 transition-colors duration-200 hover:bg-white/20 hover:text-white lg:flex ${
+            className={`flex h-9 shrink-0 items-center justify-center bg-white/10 text-white/80 transition-colors duration-200 hover:bg-white/20 hover:text-white ${
               replie ? 'size-9 rounded-full' : 'w-11 rounded-l-full'
             } ${ANNEAU_FOCUS}`}
             aria-label={replie ? 'Déplier le menu' : 'Replier le menu'}
@@ -521,75 +394,38 @@ export default function Sidebar({ ouvert, onFermer, replie: repliePrefere, onBas
           </button>
         </div>
 
-        {/* ===== Recherche ===== */}
-        {AFFICHER_RECHERCHE && !replie && (
-          <form onSubmit={lancerRecherche} className="px-4 pt-5" role="search">
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-white/50"
-                aria-hidden="true"
-              />
-              <input
-                ref={champRecherche}
-                type="search"
-                value={recherche}
-                onChange={(e) => setRecherche(e.target.value)}
-                placeholder="Rechercher…"
-                aria-label="Rechercher dans les conversations"
-                className={`w-full rounded-xl bg-white/10 py-2 pl-9 pr-12 text-sm text-white placeholder:text-white/50 ${ANNEAU_FOCUS}`}
-              />
-            </div>
-          </form>
-        )}
-
         {/* ===== Navigation ===== */}
         <nav className={`flex-1 overflow-y-auto overflow-x-hidden ${replie ? 'pt-4' : 'pt-6'}`} aria-label="Menu">
-          {sections.map((section, index) => (
-            <Fragment key={section.cle}>
-              {index > 0 && (
-                <div className={`my-3 border-t border-white/10 ${replie ? 'mx-3' : 'mx-6'}`} />
-              )}
+          <div className={`px-2 ${replie ? 'space-y-1' : 'space-y-1.5'}`}>
+            {entrees.map((entree) => (
+              <Entree
+                key={entree.cle}
+                entree={entree}
+                actif={entree.cle === cleActive}
+                valeur={entree.badge ? valeurs[entree.badge] : 0}
+                replie={replie}
+              />
+            ))}
+          </div>
 
-              {section.titre && !replie && (
-                <div className="mb-2 flex h-8 items-end px-6">
-                  <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-white/55">
-                    {section.titre}
-                  </span>
-                </div>
-              )}
-
-              <div className={`px-2 ${replie ? 'space-y-1' : 'space-y-1.5'}`}>
-                {section.entrees.map((entree) => (
-                  <Entree
-                    key={entree.cle}
-                    entree={entree}
-                    actif={entree.cle === entreeActive?.cle}
-                    badge={entree.badge ? badges[entree.badge] : null}
-                    replie={replie}
-                    onClick={fermerMobile}
-                  />
-                ))}
-              </div>
-            </Fragment>
-          ))}
-
-          <Recents
-            conversations={conversations}
-            moi={utilisateur}
+          <AccesRapide
+            espaces={accesRapide}
+            titre={estFavoris ? 'Favoris' : 'Récents'}
+            estFavoris={estFavoris}
             replie={replie}
-            onClick={fermerMobile}
+            pathname={pathname}
+            nonLus={nonLus}
           />
         </nav>
 
         {/* ===== Profil + déconnexion ===== */}
         {utilisateur && (
-          <div className="border-t border-white/10 px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3">
+          <div className="border-t border-white/10 px-3 pb-6 pt-3">
             {replie ? (
               <div className="flex flex-col items-center gap-2">
                 <InfoBulle texte="Mon compte" actif={replie}>
                   <NavLink
                     to="/profil"
-                    onClick={fermerMobile}
                     aria-label="Mon compte"
                     className={`block rounded-full ${ANNEAU_FOCUS}`}
                   >
@@ -616,7 +452,6 @@ export default function Sidebar({ ouvert, onFermer, replie: repliePrefere, onBas
               <div className="flex items-center gap-1">
                 <NavLink
                   to="/profil"
-                  onClick={fermerMobile}
                   className={({ isActive }) =>
                     `flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2 transition-colors ${ANNEAU_FOCUS} ${
                       isActive ? 'bg-white/10' : 'hover:bg-white/5'
@@ -650,6 +485,15 @@ export default function Sidebar({ ouvert, onFermer, replie: repliePrefere, onBas
           </div>
         )}
       </aside>
+
+      {/* ===== Petit écran : barre de navigation du bas ===== */}
+      <NavigationMobile
+        entrees={entrees}
+        cleActive={cleActive}
+        valeurs={valeurs}
+        utilisateur={utilisateur}
+        onDeconnexion={() => setConfirmationOuverte(true)}
+      />
 
       <ConfirmationModal
         ouvert={confirmationOuverte}

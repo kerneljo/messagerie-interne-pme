@@ -11,14 +11,29 @@ class Conversation extends Model
 {
     protected $table = 'conversation';
     protected $primaryKey = 'reference_conversation';
+    public $incrementing = true;
     public $timestamps = false;
 
-    protected $fillable = ['titre', 'type', 'photo_url', 'matricule_createur'];
-    //                                      ^^^^^^^^^^ AJOUT
+    protected $fillable = [
+        'type',
+        'titre',
+        'description_canal',
+        'identifiant_canal',
+        'emoji_canal',
+        'est_canal_public',
+        'photo_url',
+        'matricule_createur',
+        'date_creation',
+        'date_derniere_activite',
+    ];
 
     protected function casts(): array
     {
-        return ['date_creation' => 'datetime'];
+        return [
+            'date_creation' => 'datetime',
+            'date_derniere_activite' => 'datetime',
+            'est_canal_public' => 'boolean',
+        ];
     }
 
     public function createur(): BelongsTo
@@ -30,9 +45,11 @@ class Conversation extends Model
     public function participants(): BelongsToMany
     {
         return $this->belongsToMany(
-            Utilisateur::class, 'participant', 'reference_conversation', 'matricule'
+            Utilisateur::class,
+            'participant',
+            'reference_conversation',
+            'matricule'
         )->withPivot('date_ajout', 'role');
-        //                    ^^^^^^^^^^^^^^^^^ AJOUT
     }
 
     /** CONTENIR */
@@ -44,5 +61,11 @@ class Conversation extends Model
     public function aParticipant(int $matricule): bool
     {
         return $this->participants()->wherePivot('matricule', $matricule)->exists();
+    }
+
+    /** Indique si la conversation est un canal public */
+    public function estCanalPublic(): bool
+    {
+        return $this->type === 'CANAL' && (bool) $this->est_canal_public;
     }
 }

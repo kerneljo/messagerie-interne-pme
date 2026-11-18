@@ -4,7 +4,6 @@ import { motion } from 'framer-motion'
 import { Paperclip, SendHorizontal, Smile, X } from 'lucide-react'
 import { tailleLisible } from '../utils'
 import EmojiPicker, { LARGEUR_PICKER, HAUTEUR_PICKER } from './EmojiPicker'
-import { avecAccuse, minEcheanceLocale, SelecteurCategorie } from './SuiviMessage'
 
 export const TYPES_ACCEPTES = '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.txt,.csv,.png,.jpg,.jpeg,.gif,.webp'
 const EXTENSIONS = new Set(TYPES_ACCEPTES.split(',').map((e) => e.slice(1)))
@@ -19,10 +18,10 @@ function extension(nom) {
 
 /*
  * Zone de saisie identique à celle de Discussion.
- * Composant contrôlé : le parent garde le texte, les fichiers, le type et l'échéance.
+ * Composant contrôlé : le parent garde le texte et les fichiers.
  *
  * Props :
- *  - texte / onTexte, fichiers / onFichiers, categorie / onCategorie, echeance / onEcheance
+ *  - texte / onTexte, fichiers / onFichiers
  *  - onEnvoyer : appelé avec Entrée (Maj + Entrée = retour à la ligne) et avec le bouton d'envoi
  *  - onErreur : reçoit les messages de validation des pièces jointes
  *  - afficherEnvoi : affiche le bouton rond d'envoi (false si le parent a déjà son bouton)
@@ -33,10 +32,6 @@ export default function ZoneSaisie({
   onTexte,
   fichiers,
   onFichiers,
-  categorie,
-  onCategorie,
-  echeance,
-  onEcheance,
   onEnvoyer,
   onErreur,
   onFrappe,
@@ -111,11 +106,6 @@ export default function ZoneSaisie({
     }
   }
 
-  function changerCategorie(nouvelle) {
-    onCategorie(nouvelle)
-    if (!avecAccuse(nouvelle)) onEcheance('')
-  }
-
   function basculerPicker() {
     if (pickerOuvert) {
       setPickerOuvert(false)
@@ -156,40 +146,10 @@ export default function ZoneSaisie({
       }}
       onDragLeave={() => setSurvol(false)}
       onDrop={surDepot}
-      className={`rounded-3xl border bg-white/90 shadow-lg shadow-lagon-950/5 backdrop-blur-xl transition focus-within:border-indigo-400 focus-within:ring-4 focus-within:ring-indigo-500/15 ${
-        survol ? 'border-indigo-400 ring-4 ring-indigo-500/15' : 'border-slate-200'
+      className={`rounded-3xl border bg-papier/90 shadow-lg shadow-black/5 backdrop-blur-xl transition focus-within:border-action-500 focus-within:ring-4 focus-within:ring-action-500/15 ${
+        survol ? 'border-action-500 ring-4 ring-action-500/15' : 'border-slate-200'
       }`}
     >
-      {/* Message qui engage : accusé demandé et échéance facultative */}
-      {avecAccuse(categorie) && (
-        <div
-          className={`mx-3 mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-3 py-2 text-xs ${
-            categorie === 'URGENT' ? 'bg-red-50 text-red-900' : 'bg-amber-50 text-amber-900'
-          }`}
-        >
-          <span className="min-w-0 flex-1">Les destinataires devront accuser réception de ce message.</span>
-          <label className="flex items-center gap-2">
-            <span className="font-medium">Échéance</span>
-            <input
-              type="datetime-local"
-              value={echeance}
-              min={minEcheanceLocale()}
-              onChange={(e) => onEcheance(e.target.value)}
-              className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-            />
-          </label>
-          {echeance && (
-            <button
-              type="button"
-              onClick={() => onEcheance('')}
-              className="font-semibold underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-indigo-600"
-            >
-              Retirer
-            </button>
-          )}
-        </div>
-      )}
-
       {fichiers.length > 0 && (
         <ul className="flex flex-wrap gap-2 px-4 pt-3">
           {fichiers.map((f, i) => (
@@ -200,10 +160,10 @@ export default function ZoneSaisie({
                 className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs text-slate-700 transition hover:bg-slate-100"
                 aria-label={`Retirer ${f.name}`}
               >
-                <Paperclip className="size-3.5" />
+                <Paperclip className="size-3.5" aria-hidden="true" />
                 <span className="max-w-[180px] truncate">{f.name}</span>
                 <span className="text-slate-500">({tailleLisible(f.size)})</span>
-                <X className="size-3.5" />
+                <X className="size-3.5" aria-hidden="true" />
               </button>
             </li>
           ))}
@@ -236,7 +196,7 @@ export default function ZoneSaisie({
           className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
           title="Joindre un fichier"
         >
-          <Paperclip className="size-[18px]" />
+          <Paperclip className="size-[18px]" aria-hidden="true" />
           <span className="sr-only">Joindre un fichier</span>
           <input type="file" multiple accept={TYPES_ACCEPTES} onChange={surChoixFichiers} hidden />
         </label>
@@ -252,10 +212,8 @@ export default function ZoneSaisie({
             pickerOuvert ? 'bg-slate-200 text-slate-900' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
           }`}
         >
-          <Smile className="size-[18px]" />
+          <Smile className="size-[18px]" aria-hidden="true" />
         </button>
-
-        <SelecteurCategorie categorie={categorie} onChange={changerCategorie} />
 
         <span className="flex-1" />
 
@@ -284,7 +242,7 @@ export default function ZoneSaisie({
                 aria-label="Envoi en cours"
               />
             ) : (
-              <SendHorizontal className="size-[18px]" />
+              <SendHorizontal className="size-[18px]" aria-hidden="true" />
             )}
           </motion.button>
         )}

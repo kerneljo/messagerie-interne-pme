@@ -8,6 +8,7 @@ import { heureSeule } from '../utils'
 import EffetPoussiere from './EffetPoussiere'
 import ApercuImages from './ApercuImages'
 import ConfirmationModal from './ConfirmationModal'
+import { Avatar } from './ui'
 
 /* Réactions rapides : un jeu sobre, adapté au contexte professionnel */
 const REACTIONS_RAPIDES = ['👍', '✅', '🙏', '👀', '👏', '💡']
@@ -27,7 +28,7 @@ const RE_EMOJI_SEUL = /^(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D|\p{Emoji_Mo
    Envoyé : blue-100  (clair : #dbe4ff / sombre : #1a2552)
    Reçu   : papier    (clair : blanc   / sombre : #121827)
    ============================================================ */
-const STYLE_BULLE_MOI = 'bg-blue-200 text-slate-900 ring-1 ring-blue-300'
+const STYLE_BULLE_MOI = 'bg-blue-100 text-slate-900 ring-1 ring-blue-200'
 const STYLE_BULLE_AUTRE = 'bg-papier text-slate-800 ring-1 ring-slate-200'
 
 /* Anneau de focus unique pour tous les éléments interactifs */
@@ -59,6 +60,8 @@ function couleursPoussiere(moi) {
 
 /* ============================================================
    Animation d'apparition / fermeture
+   Prend toute la largeur de la colonne : c'est Bulle qui décide
+   de l'alignement (gauche pour les reçus, droite pour les envoyés).
    Réduite à un simple fondu si l'utilisateur demande moins d'animations.
    ============================================================ */
 export function BulleAnimee({ children }) {
@@ -66,6 +69,7 @@ export function BulleAnimee({ children }) {
 
   return (
     <motion.div
+      className="w-full"
       initial={reduit ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.97 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{
@@ -162,7 +166,9 @@ function ReactionsAffichees({ reactions, moi, onToggle }) {
   const masquees = reactions.length - visible.length
 
   return (
-    <div className={`relative z-10 -mt-2 flex flex-wrap gap-1 pb-1 ${moi ? 'justify-end pr-2' : 'justify-start pl-2'}`}>
+    <div
+      className="relative z-10 -mt-2.5 flex flex-wrap justify-start gap-1 pb-2 pl-3"
+    >
       {visible.map((r) => (
         <button
           key={r.emoji}
@@ -215,7 +221,6 @@ function MenuMessage({ x, y, moi, peutCopier, onRepondre, onModifier, onCopier, 
     })
   }, [x, y])
 
-  // Le focus entre dans le menu à l'ouverture
   useEffect(() => {
     menuRef.current?.querySelector('[role="menuitem"]:not(:disabled)')?.focus()
   }, [])
@@ -323,9 +328,6 @@ function ItemMenu({ icone: Icone, label, onClick, danger }) {
 
 /* ============================================================
    Heure + coches, à l'intérieur de la bulle (en bas à droite)
-   surFond = true : pour un message sans bulle (emoji seul), petite pastille lisible sur le fond
-   Le statut ("Envoyé", "Lu", "Lu par 2/3") est annoncé aux lecteurs d'écran
-   et se distingue aussi par la forme (1 ou 2 coches), pas seulement par la couleur.
    ============================================================ */
 function MetaMessage({ m, moi, statut, surFond = false }) {
   const lu = m.nb_lecteurs > 0
@@ -354,10 +356,8 @@ function MetaMessage({ m, moi, statut, surFond = false }) {
 
 /* ============================================================
    Bulle d'un message
-
-   Props de regroupement (optionnelles, true par défaut) :
-   - premierDuGroupe : premier message d'une série du même expéditeur
-                       → coin « queue » + nom de l'expéditeur (groupes)
+   Reçus : alignés à gauche (avatar en groupe).
+   Envoyés : alignés à droite, bord droit commun à toutes les bulles.
    ============================================================ */
 export default function Bulle({
   m,
@@ -395,16 +395,10 @@ export default function Bulle({
   const contenu = m.contenu?.trim() ?? ''
   const dejaReagi = new Set((m.reactions || []).filter((r) => r.moi).map((r) => r.emoji))
 
-  // Emoji seul : grand, sans bulle colorée
   const emojiSeul = contenu !== '' && !contientFichier && !m.reponse_a && RE_EMOJI_SEUL.test(contenu)
-
-  // Texte seul : l'heure se place dans le coin de la dernière ligne
   const metaDansTexte = contenu !== '' && !contientFichier
-
-  // Place réservée à la fin du texte pour que l'heure ne le recouvre jamais
   const largeurReservee = (moi ? 76 : 44) + (m.date_modification ? 52 : 0)
 
-  // Le message « Copié » disparaît tout seul
   useEffect(() => {
     if (!copie) return undefined
     const t = setTimeout(() => setCopie(false), DUREE_RETOUR_COPIE)
@@ -435,7 +429,7 @@ export default function Bulle({
       setBarreVisible(false)
       setCopie(true)
     } catch {
-      /* presse-papiers indisponible : on ne signale rien de faux */
+      /* presse-papiers indisponible */
     }
   }
 
@@ -455,7 +449,6 @@ export default function Bulle({
     setRectPoussiere(el.getBoundingClientRect())
   }
 
-  // Écrans tactiles : pas de survol, un appui sur la bulle affiche ou masque la barre d'actions
   function surAppui() {
     if (window.matchMedia?.('(hover: none)').matches) {
       barreVisible ? setBarreVisible(false) : afficherBarre()
@@ -471,24 +464,38 @@ export default function Bulle({
   const dissolution = rectPoussiere !== null
   const barreAffichee = (barreVisible || menuOuvert) && !dissolution && !copie
 
-  // Coin « queue » sur le premier message d'une série
+  /* Petit coin « queue » sur le premier message d'une série */
   const coinQueue = premierDuGroupe ? (moi ? 'rounded-tr-md' : 'rounded-tl-md') : ''
 
   return (
     <div
-      className={`group flex items-start gap-2 ${moi ? 'justify-end' : 'justify-start'}`}
+      className={`group flex w-full items-start gap-2 ${moi ? 'justify-end' : 'justify-start'}`}
       style={{
         opacity: dissolution ? 0 : 1,
         transition: 'opacity 0.18s ease-out',
         pointerEvents: dissolution ? 'none' : undefined,
       }}
     >
-      {/* Wrapper bulle + réactions (la barre d'actions y est ancrée).
-          Largeur limitée pour garder des lignes confortables à lire (~65 caractères). */}
+      {/* Avatar à gauche pour les messages reçus en groupe */}
+      {!moi && conversation.type !== 'DIRECT' && (
+        premierDuGroupe ? (
+          <Avatar
+            prenom={m.expediteur?.prenom}
+            nom={m.expediteur?.nom}
+            photoUrl={m.expediteur?.photo_url}
+            taille="sm"
+            className="mb-1 shrink-0"
+          />
+        ) : (
+          <div className="size-8 shrink-0" aria-hidden="true" />
+        )
+      )}
+
+      {/* Bulle + réactions : la largeur max est calculée sur la colonne entière */}
       <div
         ref={bulleRef}
         tabIndex={0}
-        className={`relative max-w-[85%] rounded-2xl focus-visible:outline-offset-2 md:max-w-[min(34rem,70%)] ${FOCUS}`}
+        className={`relative max-w-[85%] rounded-2xl focus-visible:outline-offset-2 md:max-w-[min(36rem,75%)] ${FOCUS}`}
         onMouseEnter={afficherBarre}
         onMouseLeave={() => setBarreVisible(false)}
         onFocus={afficherBarre}
@@ -520,8 +527,6 @@ export default function Bulle({
           )}
         </AnimatePresence>
 
-        {/* Retour visuel après « Copier le texte » :
-            slate-800 + text-papier s'inversent avec le thème, donc toujours lisibles */}
         <AnimatePresence>
           {copie && (
             <motion.div
@@ -541,7 +546,6 @@ export default function Bulle({
         </AnimatePresence>
 
         {emojiSeul ? (
-          /* ---------- Emoji seul : grand, sans bulle ---------- */
           <div
             ref={bulleVisuelleRef}
             onClick={surAppui}
@@ -552,7 +556,6 @@ export default function Bulle({
             <MetaMessage m={m} moi={moi} statut={statut} surFond />
           </div>
         ) : (
-          /* ---------- Bulle classique ---------- */
           <div
             ref={bulleVisuelleRef}
             onClick={surAppui}
@@ -561,8 +564,9 @@ export default function Bulle({
               moi ? STYLE_BULLE_MOI : STYLE_BULLE_AUTRE
             }`}
           >
+            {/* Nom de l'expéditeur : une seule ligne, uniquement en groupe */}
             {!moi && premierDuGroupe && conversation.type !== 'DIRECT' && (
-              <p className="mb-0.5 text-xs font-semibold text-blue-700">
+              <p className="mb-1 whitespace-nowrap text-[11px] font-bold text-blue-700 dark:text-blue-400">
                 {m.expediteur?.prenom} {m.expediteur?.nom}
               </p>
             )}
@@ -581,7 +585,6 @@ export default function Bulle({
             {contenu && (
               <p className="whitespace-pre-wrap text-[15px] leading-relaxed [overflow-wrap:anywhere]">
                 {m.contenu}
-                {/* Espace invisible réservé à l'heure et aux coches */}
                 {metaDansTexte && (
                   <span
                     aria-hidden="true"
@@ -594,20 +597,18 @@ export default function Bulle({
 
             {contientFichier && <ApercuImages fichiers={m.fichiers} moi={moi} />}
 
-            {/* Heure + coches */}
             {metaDansTexte ? (
               <span className="absolute bottom-1.5 right-3">
                 <MetaMessage m={m} moi={moi} statut={statut} />
               </span>
             ) : (
-              <div className="mt-1 flex justify-end">
+              <div className={`mt-1 flex ${moi ? 'justify-end' : 'justify-start'}`}>
                 <MetaMessage m={m} moi={moi} statut={statut} />
               </div>
             )}
           </div>
         )}
 
-        {/* Réactions (chevauchent légèrement le bas de la bulle) */}
         <ReactionsAffichees
           reactions={m.reactions || []}
           moi={moi}
@@ -615,7 +616,6 @@ export default function Bulle({
         />
       </div>
 
-      {/* Menu contextuel */}
       <AnimatePresence>
         {menu && (
           <MenuMessage
@@ -633,7 +633,6 @@ export default function Bulle({
         )}
       </AnimatePresence>
 
-      {/* Effet de désintégration */}
       {rectPoussiere && (
         <EffetPoussiere
           rect={rectPoussiere}
@@ -642,7 +641,6 @@ export default function Bulle({
         />
       )}
 
-      {/* Modal de confirmation */}
       <ConfirmationModal
         ouvert={confirmation}
         onFermer={() => setConfirmation(false)}

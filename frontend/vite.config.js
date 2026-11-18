@@ -4,11 +4,13 @@ import tailwindcss from '@tailwindcss/vite'
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(),tailwindcss()],
+  plugins: [react(), tailwindcss()],
   server: {
+    host: true,
     proxy: {
       '/api': 'http://localhost:8000',
       '/sanctum': 'http://localhost:8000',
+      '/storage': 'http://localhost:8000',
     },
   },
 })

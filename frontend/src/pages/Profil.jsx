@@ -23,14 +23,14 @@ const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const NIVEAUX_MDP = [
   { label: 'En attente…', couleur: 'bg-slate-300' },
   { label: 'Faible', couleur: 'bg-red-500' },
-  { label: 'Moyen', couleur: 'bg-amber-500' },
-  { label: 'Bon', couleur: 'bg-emerald-400' },
-  { label: 'Excellent', couleur: 'bg-emerald-600' },
+  { label: 'Moyen', couleur: 'bg-mangue-500' },
+  { label: 'Bon', couleur: 'bg-blue-500' },
+  { label: 'Excellent', couleur: 'bg-blue-700' },
 ]
 
 const FOCUS =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C]'
-const CARTE = 'rounded-2xl border border-slate-200/80 bg-white shadow-sm'
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action-600'
+const CARTE = 'rounded-2xl border border-slate-200 bg-papier shadow-sm dark:border-slate-300'
 
 /* ───────────────────────────── Utilitaires ───────────────────────────── */
 
@@ -102,10 +102,10 @@ export default function Profil() {
 
   if (echec && !profil) {
     return (
-      <div className="mx-auto max-w-[1400px] p-4 md:p-8"> {/* ✅ Élargi */}
-        <div className="rounded-2xl border border-red-200 bg-red-50 p-8 text-center">
-          <AlertTriangle className="mx-auto mb-3 size-10 text-red-500" aria-hidden="true" />
-          <p className="text-sm text-red-700">Impossible de charger le profil.</p>
+      <div className="mx-auto max-w-[1400px] p-4 md:p-8">
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-8 text-center dark:border-red-500/30 dark:bg-red-500/15">
+          <AlertTriangle className="mx-auto mb-3 size-10 text-red-500 dark:text-red-400" aria-hidden="true" />
+          <p className="text-sm text-red-700 dark:text-red-300">Impossible de charger le profil.</p>
         </div>
       </div>
     )
@@ -115,15 +115,13 @@ export default function Profil() {
   const actif = profil.statut_compte !== 'desactive'
 
   return (
-    // ✅ Conteneur élargi et paddings augmentés
     <div className="mx-auto max-w-[1400px] px-4 py-6 pb-12 md:px-8 md:py-10 xl:max-w-[1600px]">
-      {/* ✅ Grille plus large et espacée */}
       <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[340px_minmax(0,1fr)] xl:gap-12">
         
         <CarteIdentite profil={profil} poste={poste} actif={actif} onChange={charger} />
 
         <div className="flex min-w-0 flex-col gap-6">
-          <div role="tablist" aria-label="Sections du profil" className="flex gap-7 border-b border-slate-200">
+          <div role="tablist" aria-label="Sections du profil" className="flex gap-7 border-b border-slate-200 dark:border-slate-300">
             {ONGLETS.map(({ id, libelle }, index) => {
               const selectionne = onglet === id
               return (
@@ -139,7 +137,7 @@ export default function Profil() {
                   onKeyDown={(e) => surToucheOnglet(e, index)}
                   className={`-mb-px min-h-11 border-b-[3px] py-2.5 text-sm transition-colors ${FOCUS} ${
                     selectionne
-                      ? 'border-[#C2410C] font-extrabold text-slate-900'
+                      ? 'border-action-600 font-extrabold text-slate-900'
                       : 'border-transparent font-semibold text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -220,7 +218,7 @@ function usePhotoProfil(onChange) {
   }
 }
 
-/* ───────────────────────────── Carte d'identité (colonne gauche) ───────────────────────────── */
+/* ───────────────────────────── Carte d'identité ───────────────────────────── */
 
 function CarteIdentite({ profil, poste, actif, onChange }) {
   const photo = usePhotoProfil(onChange)
@@ -228,14 +226,13 @@ function CarteIdentite({ profil, poste, actif, onChange }) {
   const ligne = [poste, profil.service?.nom_service].filter(Boolean).join(' · ')
 
   return (
-    // ✅ Padding augmenté (p-8) et l'espacement interne (gap-6)
     <section className={`${CARTE} flex flex-col gap-6 px-8 py-8 lg:sticky lg:top-8`}>
       <div className="flex flex-col items-center gap-2 text-center">
         <div className="relative">
           {profil.photo_url ? (
-            <img src={profil.photo_url} alt={nomComplet} className="size-32 rounded-full object-cover shadow-md" /> // ✅ Photo agrandie (32)
+            <img src={profil.photo_url} alt={nomComplet} className="size-32 rounded-full object-cover shadow-md" />
           ) : (
-            <div className="flex size-32 items-center justify-center rounded-full bg-slate-200 font-display text-4xl font-extrabold text-slate-800 shadow-sm">
+            <div className="flex size-32 items-center justify-center rounded-full bg-slate-100 font-display text-4xl font-extrabold text-slate-700 shadow-sm dark:bg-slate-200 dark:text-slate-800">
               {profil.prenom?.[0]}
               {profil.nom?.[0]}
             </div>
@@ -248,7 +245,7 @@ function CarteIdentite({ profil, poste, actif, onChange }) {
             aria-busy={photo.uploadEnCours}
             aria-label="Changer la photo de profil"
             title="Changer la photo"
-            className={`absolute -bottom-1 -right-1 flex size-10 items-center justify-center rounded-full border-2 border-white bg-[#C2410C] text-white shadow-md transition hover:bg-[#9A3412] disabled:opacity-60 ${FOCUS}`}
+            className={`absolute -bottom-1 -right-1 flex size-10 items-center justify-center rounded-full border-2 border-papier bg-action-600 text-white shadow-md transition hover:bg-action-700 disabled:opacity-60 ${FOCUS}`}
           >
             {photo.uploadEnCours ? (
               <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />
@@ -278,29 +275,29 @@ function CarteIdentite({ profil, poste, actif, onChange }) {
         )}
 
         {photo.erreur && (
-          <p className="text-sm text-red-600" role="alert">
+          <p className="text-sm text-red-600 dark:text-red-400" role="alert">
             {photo.erreur}
           </p>
         )}
 
-        <h2 className="mt-3 font-display text-2xl font-extrabold text-slate-900">{nomComplet}</h2> {/* ✅ Titre agrandi */}
+        <h2 className="mt-3 font-display text-2xl font-extrabold text-slate-900">{nomComplet}</h2>
         {ligne && <p className="text-sm text-slate-600">{ligne}</p>}
 
         <div className="mt-2 flex flex-wrap justify-center gap-2">
           {profil.role?.libelle && (
-            <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
+            <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-200 dark:text-slate-800">
               {profil.role.libelle}
             </span>
           )}
           {!actif && (
-            <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
+            <span className="rounded-full bg-mangue-300/40 px-3 py-1 text-xs font-semibold text-mangue-500 dark:bg-mangue-400/20 dark:text-mangue-400">
               Compte désactivé
             </span>
           )}
         </div>
       </div>
 
-      <dl className="flex flex-col gap-5 border-t border-slate-200/80 pt-6 text-sm"> {/* ✅ Gaps augmentés */}
+      <dl className="flex flex-col gap-5 border-t border-slate-200/80 pt-6 text-sm dark:border-slate-300">
         <div className="flex flex-col gap-1">
           <dt className="text-[13px] text-slate-600">Compte créé le</dt>
           <dd className="font-semibold text-slate-900">{formaterDate(profil.date_creation, false)}</dd>
@@ -330,10 +327,9 @@ function CarteIdentite({ profil, poste, actif, onChange }) {
 
 function Ligne({ label, children, derniere = false }) {
   return (
-    // ✅ Paddings verticaux augmentés (py-4)
     <div
       className={`grid grid-cols-1 gap-1 py-4 sm:grid-cols-[190px_minmax(0,1fr)] sm:gap-6 ${
-        derniere ? '' : 'border-b border-slate-100'
+        derniere ? '' : 'border-b border-slate-100 dark:border-slate-200'
       }`}
     >
       <dt className="text-slate-600">{label}</dt>
@@ -344,13 +340,13 @@ function Ligne({ label, children, derniere = false }) {
 
 function OngletProfil({ profil, poste, onChange }) {
   return (
-    <div className="flex flex-col gap-6"> {/* ✅ Gap augmenté */}
+    <div className="flex flex-col gap-6">
       <CarteCoordonnees profil={profil} onChange={onChange} />
 
       <section className={CARTE}>
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 px-8 py-5"> {/* ✅ Padding augmenté */}
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 px-8 py-5 dark:border-slate-300">
           <h3 className="font-display text-lg font-extrabold text-slate-900">Informations professionnelles</h3>
-          <span className="flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
+          <span className="flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-200 dark:text-slate-800">
             <Lock className="size-3" aria-hidden="true" />
             Géré par l'administrateur
           </span>
@@ -362,7 +358,7 @@ function OngletProfil({ profil, poste, onChange }) {
           <Ligne label="Service">{profil.service?.nom_service || '—'}</Ligne>
           <Ligne label="Rôle" derniere>{profil.role?.libelle || '—'}</Ligne>
         </dl>
-        <p className="border-t border-slate-100 px-8 py-4 text-[13px] text-slate-600"> {/* ✅ Padding augmenté */}
+        <p className="border-t border-slate-100 px-8 py-4 text-[13px] text-slate-600 dark:border-slate-200">
           Une correction est nécessaire ? Contactez votre administrateur.
         </p>
       </section>
@@ -372,7 +368,7 @@ function OngletProfil({ profil, poste, onChange }) {
   )
 }
 
-/* ───────────────────────────── Coordonnées (e-mail modifiable) ───────────────────────────── */
+/* ───────────────────────────── Coordonnées ───────────────────────────── */
 
 function CarteCoordonnees({ profil, onChange }) {
   const [edition, setEdition] = useState(false)
@@ -461,13 +457,13 @@ function CarteCoordonnees({ profil, onChange }) {
 
   return (
     <section className={CARTE}>
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 px-8 py-5">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 px-8 py-5 dark:border-slate-300">
         <h3 className="font-display text-lg font-extrabold text-slate-900">Coordonnées</h3>
         {!edition && (
           <button
             type="button"
             onClick={ouvrir}
-            className={`flex min-h-11 items-center gap-2 rounded-[10px] border border-slate-300 bg-white px-5 text-[13px] font-semibold text-slate-900 shadow-sm transition hover:bg-slate-50 hover:shadow ${FOCUS}`}
+            className={`flex min-h-11 items-center gap-2 rounded-lg border border-slate-200 bg-papier px-5 text-[13px] font-semibold text-slate-900 shadow-sm transition hover:bg-slate-50 hover:shadow dark:border-slate-300 dark:hover:bg-slate-100 ${FOCUS}`}
           >
             <Pencil className="size-4" aria-hidden="true" />
             Modifier
@@ -477,11 +473,11 @@ function CarteCoordonnees({ profil, onChange }) {
 
       {succes && (
         <div
-          className="mx-8 mt-5 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4"
+          className="mx-8 mt-5 flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 p-4 dark:border-blue-400/30 dark:bg-blue-500/15"
           role="status"
         >
-          <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden="true" />
-          <p className="text-sm text-emerald-800">{succes}</p>
+          <Check className="mt-0.5 size-4 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+          <p className="text-sm text-blue-800 dark:text-blue-300">{succes}</p>
         </div>
       )}
 
@@ -501,7 +497,7 @@ function CarteCoordonnees({ profil, onChange }) {
                   aria-label={copie ? 'Adresse copiée' : "Copier l'adresse e-mail"}
                 >
                   {copie ? (
-                    <Check className="size-4 text-emerald-600" aria-hidden="true" />
+                    <Check className="size-4 text-blue-600" aria-hidden="true" />
                   ) : (
                     <Copy className="size-4" aria-hidden="true" />
                   )}
@@ -527,10 +523,10 @@ function CarteCoordonnees({ profil, onChange }) {
               autoFocus
               aria-invalid={Boolean(erreurEmail)}
               aria-describedby={erreurEmail ? 'nouvel_email-aide' : undefined}
-              className={`w-full rounded-xl border bg-white px-4 py-3.5 text-sm text-slate-900 transition-all placeholder:text-slate-400 focus:outline-none focus:ring-4 ${
+              className={`w-full rounded-xl border bg-papier px-4 py-3.5 text-sm text-slate-900 transition-all placeholder:text-slate-400 focus:outline-none focus:ring-4 ${
                 erreurEmail
                   ? 'border-red-300 focus:border-red-400 focus:ring-red-500/15'
-                  : 'border-slate-200 focus:border-[#C2410C] focus:ring-[#C2410C]/15'
+                  : 'border-slate-200 focus:border-action-600 focus:ring-action-600/15 dark:border-slate-300'
               }`}
             />
             {erreurEmail && (
@@ -554,18 +550,18 @@ function CarteCoordonnees({ profil, onChange }) {
           />
 
           {erreur && (
-            <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-4" role="alert">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-red-500" aria-hidden="true" />
-              <p className="text-sm text-red-700">{erreur}</p>
+            <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-500/30 dark:bg-red-500/15" role="alert">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-red-500 dark:text-red-400" aria-hidden="true" />
+              <p className="text-sm text-red-700 dark:text-red-300">{erreur}</p>
             </div>
           )}
 
-          <div className="flex flex-wrap justify-end gap-4 border-t border-slate-200/70 pt-6">
+          <div className="flex flex-wrap justify-end gap-4 border-t border-slate-200/70 pt-6 dark:border-slate-300">
             <button
               type="button"
               onClick={annuler}
               disabled={envoi}
-              className={`min-h-11 rounded-[10px] border border-slate-300 bg-white px-5 text-[13px] font-semibold text-slate-900 transition hover:bg-slate-50 disabled:opacity-60 ${FOCUS}`}
+              className={`min-h-11 rounded-lg border border-slate-200 bg-papier px-5 text-[13px] font-semibold text-slate-900 transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-300 dark:hover:bg-slate-100 ${FOCUS}`}
             >
               Annuler
             </button>
@@ -599,7 +595,7 @@ function IconeAppareil({ systeme }) {
   const mobile = /Android|iOS/.test(systeme || '')
   const Icone = mobile ? Smartphone : Monitor
   return (
-    <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+    <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 dark:bg-slate-200 dark:text-slate-700">
       <Icone className="size-6" aria-hidden="true" />
     </span>
   )
@@ -657,13 +653,13 @@ function AppareilsConnectes() {
 
   return (
     <section className={CARTE} aria-label="Appareils connectés">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 px-8 py-5">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 px-8 py-5 dark:border-slate-300">
         <h3 className="font-display text-lg font-extrabold text-slate-900">Appareils connectés</h3>
         {autres.length > 0 && (
           <button
             type="button"
             onClick={() => setConfirmation(true)}
-            className={`min-h-11 rounded-[10px] bg-[#C2410C] px-5 text-[13px] font-semibold text-white transition hover:bg-[#9A3412] ${FOCUS}`}
+            className={`min-h-11 rounded-lg bg-action-600 px-5 text-[13px] font-semibold text-white transition hover:bg-action-700 ${FOCUS}`}
           >
             Déconnecter les autres appareils
           </button>
@@ -671,12 +667,12 @@ function AppareilsConnectes() {
       </header>
 
       {erreur && (
-        <p className="px-8 pt-4 text-sm text-red-600" role="alert">
+        <p className="px-8 pt-4 text-sm text-red-600 dark:text-red-400" role="alert">
           {erreur}
         </p>
       )}
 
-      <ul className="divide-y divide-slate-100">
+      <ul className="divide-y divide-slate-100 dark:divide-slate-200">
         {liste.map((s) => {
           const maintenant = ilYA(s.derniere_activite) === 'active maintenant'
           return (
@@ -684,26 +680,26 @@ function AppareilsConnectes() {
               <div className="flex min-w-0 items-center gap-4">
                 <IconeAppareil systeme={s.systeme} />
                 <div className="min-w-0">
-                  <p className="font-semibold text-slate-900 text-base">
+                  <p className="text-base font-semibold text-slate-900">
                     {[s.appareil, s.systeme].filter(Boolean).join(' · ') || 'Appareil inconnu'}
                   </p>
-                  <p className="flex items-center gap-2 text-[13px] text-slate-600 mt-0.5">
+                  <p className="mt-0.5 flex items-center gap-2 text-[13px] text-slate-600">
                     {maintenant && (
-                      <span className="size-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+                      <span className="size-2 shrink-0 rounded-full bg-blue-500 dark:bg-blue-400" aria-hidden="true" />
                     )}
                     {[s.lieu, ilYA(s.derniere_activite)].filter(Boolean).join(' · ')}
                   </p>
                 </div>
               </div>
               {s.actuelle ? (
-                <span className="rounded-full bg-[#0B2925] px-4 py-1.5 text-xs font-semibold text-white">
+                <span className="rounded-full bg-nav-900 px-4 py-1.5 text-xs font-semibold text-white dark:bg-slate-800">
                   Cet appareil
                 </span>
               ) : (
                 <button
                   type="button"
                   onClick={() => fermer(s.id)}
-                  className={`min-h-11 rounded-[10px] border border-slate-300 bg-white px-5 text-[13px] font-semibold text-red-700 transition hover:bg-red-50 ${FOCUS}`}
+                  className={`min-h-11 rounded-lg border border-slate-200 bg-papier px-5 text-[13px] font-semibold text-red-700 transition hover:bg-red-50 dark:border-slate-300 dark:text-red-400 dark:hover:bg-red-500/15 ${FOCUS}`}
                 >
                   Déconnecter
                 </button>
@@ -714,7 +710,7 @@ function AppareilsConnectes() {
       </ul>
 
       {disponible && autres.length === 0 && (
-        <p className="border-t border-slate-100 px-8 py-4 text-[13px] text-slate-600">
+        <p className="border-t border-slate-100 px-8 py-4 text-[13px] text-slate-600 dark:border-slate-200">
           Aucune autre session active.
         </p>
       )}
@@ -794,9 +790,9 @@ function OngletSecurite() {
 
   return (
     <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-      <section className="rounded-2xl bg-white p-8 shadow-sm ring-1 ring-slate-200/70 sm:p-10">
+      <section className={`${CARTE} p-8 sm:p-10`}>
         <header className="mb-8 flex items-start gap-4">
-          <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-200 dark:text-slate-800">
             <KeyRound className="size-6" aria-hidden="true" />
           </span>
           <div>
@@ -817,7 +813,7 @@ function OngletSecurite() {
             autoComplete="current-password"
           />
 
-          <div className="h-px bg-slate-200/70" />
+          <div className="h-px bg-slate-200 dark:bg-slate-300" />
 
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             <ChampMdp
@@ -845,19 +841,19 @@ function OngletSecurite() {
           </div>
 
           {erreur && (
-            <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4" role="alert">
-              <AlertTriangle className="mt-0.5 size-5 shrink-0 text-red-500" aria-hidden="true" />
-              <p className="text-sm text-red-700">{erreur}</p>
+            <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-500/30 dark:bg-red-500/15" role="alert">
+              <AlertTriangle className="mt-0.5 size-5 shrink-0 text-red-500 dark:text-red-400" aria-hidden="true" />
+              <p className="text-sm text-red-700 dark:text-red-300">{erreur}</p>
             </div>
           )}
           {succes && (
-            <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4" role="status">
-              <Check className="mt-0.5 size-5 shrink-0 text-emerald-600" aria-hidden="true" />
-              <p className="text-sm text-emerald-800">{succes}</p>
+            <div className="flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 dark:border-blue-400/30 dark:bg-blue-500/15" role="status">
+              <Check className="mt-0.5 size-5 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+              <p className="text-sm text-blue-800 dark:text-blue-300">{succes}</p>
             </div>
           )}
 
-          <div className="flex justify-end border-t border-slate-200/70 pt-6">
+          <div className="flex justify-end border-t border-slate-200/70 pt-6 dark:border-slate-300">
             <Bouton
               type="submit"
               variante="primaire"
@@ -872,7 +868,7 @@ function OngletSecurite() {
       </section>
 
       <div className="space-y-6">
-        <section className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200/70">
+        <section className={`${CARTE} p-6`}>
           <div className="mb-5 flex items-center gap-2">
             <Shield className="size-5 shrink-0 text-slate-600" aria-hidden="true" />
             <h4 className="font-display text-base font-bold text-slate-900">Solidité du mot de passe</h4>
@@ -883,7 +879,7 @@ function OngletSecurite() {
               {[0, 1, 2, 3].map((i) => (
                 <span
                   key={i}
-                  className={`h-2.5 flex-1 rounded-full transition-colors duration-300 ${i < nbValides ? niveau.couleur : 'bg-slate-200'}`}
+                  className={`h-2.5 flex-1 rounded-full transition-colors duration-300 ${i < nbValides ? niveau.couleur : 'bg-slate-200 dark:bg-slate-300'}`}
                 />
               ))}
             </div>
@@ -895,7 +891,7 @@ function OngletSecurite() {
               <li key={e.label} className="flex items-center gap-3 text-sm">
                 <span
                   className={`flex size-6 shrink-0 items-center justify-center rounded-md transition-colors ${
-                    e.valide ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'
+                    e.valide ? 'bg-action-600 text-white' : 'bg-slate-100 text-slate-500 dark:bg-slate-200 dark:text-slate-600'
                   }`}
                 >
                   <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />
@@ -907,8 +903,8 @@ function OngletSecurite() {
           </ul>
         </section>
 
-        <section className="flex items-start gap-3 rounded-2xl bg-slate-50 p-6 ring-1 ring-slate-200">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-slate-200 text-slate-700">
+        <section className="flex items-start gap-3 rounded-2xl bg-slate-50 p-6 ring-1 ring-slate-200 dark:bg-slate-100 dark:ring-slate-300">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-slate-200 text-slate-700 dark:bg-slate-300 dark:text-slate-800">
             <Info className="size-5" aria-hidden="true" />
           </span>
           <div>
@@ -931,8 +927,8 @@ function ChampMdp({
   const bordure = erreur
     ? 'border-red-300 focus:border-red-400 focus:ring-red-500/15'
     : valide
-      ? 'border-emerald-300 focus:border-emerald-400 focus:ring-emerald-500/15'
-      : 'border-slate-200 focus:border-[#C2410C] focus:ring-[#C2410C]/15'
+      ? 'border-blue-300 focus:border-blue-400 focus:ring-blue-500/15 dark:border-blue-400/50'
+      : 'border-slate-200 focus:border-action-600 focus:ring-action-600/15 dark:border-slate-300'
 
   return (
     <div>
@@ -950,7 +946,7 @@ function ChampMdp({
           required
           aria-invalid={Boolean(erreur)}
           aria-describedby={erreur || aide ? `${id}-aide` : undefined}
-          className={`w-full rounded-xl border bg-white py-3.5 pl-4 pr-12 text-sm text-slate-900 transition-all placeholder:text-slate-400 focus:outline-none focus:ring-4 ${bordure}`}
+          className={`w-full rounded-xl border bg-papier py-3.5 pl-4 pr-12 text-sm text-slate-900 transition-all placeholder:text-slate-400 focus:outline-none focus:ring-4 ${bordure}`}
         />
         <button
           type="button"
@@ -963,7 +959,7 @@ function ChampMdp({
         </button>
       </div>
       {erreur ? (
-        <p id={`${id}-aide`} className="mt-2 flex items-center gap-1 text-xs text-red-600">
+        <p id={`${id}-aide`} className="mt-2 flex items-center gap-1 text-xs text-red-600 dark:text-red-400">
           <AlertTriangle className="size-3" aria-hidden="true" />
           {erreur}
         </p>
@@ -987,19 +983,19 @@ const THEMES_DISPONIBLES = [
       fond: '#f6eedf',
       sidebar: '#0c2b2a',
       bulleRecue: '#ffffff',
-      bulleEnvoyee: '#d1451f',
+      bulleEnvoyee: '#0f6b63',
     },
   },
   {
     id: 'dark',
     nom: 'Basalte',
-    description: 'Nuit profonde, accents chauds',
+    description: 'Nuit profonde, accents froids',
     icone: Moon,
     couleurs: {
       fond: '#0d0d0d',
       sidebar: '#000000',
       bulleRecue: '#2a2a2a',
-      bulleEnvoyee: '#e8622e',
+      bulleEnvoyee: '#3b5bdb',
     },
   },
   {
@@ -1011,7 +1007,7 @@ const THEMES_DISPONIBLES = [
       fond: '#ffffff',
       sidebar: '#1a1a1a',
       bulleRecue: '#f5f5f5',
-      bulleEnvoyee: '#d1451f',
+      bulleEnvoyee: '#3b5bdb',
     },
   },
 ]
@@ -1051,10 +1047,10 @@ function CarteTheme({ theme, selectionne, onSelectionner }) {
       type="button"
       onClick={onSelectionner}
       aria-pressed={selectionne}
-      className={`group relative overflow-hidden rounded-2xl bg-white p-3 text-left shadow-sm transition-shadow duration-300 ${FOCUS} ${
+      className={`group relative overflow-hidden rounded-2xl bg-papier p-3 text-left shadow-sm transition-shadow duration-300 ${FOCUS} ${
         selectionne
-          ? 'shadow-xl ring-2 ring-[#C2410C]'
-          : 'ring-1 ring-slate-200/70 hover:shadow-lg hover:ring-slate-300'
+          ? 'shadow-xl ring-2 ring-action-600'
+          : 'ring-1 ring-slate-200 hover:shadow-lg hover:ring-slate-300 dark:ring-slate-300'
       }`}
     >
       <div className="mb-4 overflow-hidden rounded-2xl ring-1 ring-black/10">
@@ -1086,7 +1082,7 @@ function CarteTheme({ theme, selectionne, onSelectionner }) {
       </div>
 
       {selectionne && (
-        <span className="absolute right-4 top-4 flex items-center gap-1.5 rounded-full bg-[#C2410C] px-3 py-1 text-xs font-semibold text-white shadow-lg">
+        <span className="absolute right-4 top-4 flex items-center gap-1.5 rounded-full bg-action-600 px-3 py-1 text-xs font-semibold text-white shadow-lg">
           <Check className="size-3" strokeWidth={3} aria-hidden="true" />
           Actif
         </span>
