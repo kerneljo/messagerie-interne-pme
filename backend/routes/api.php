@@ -39,7 +39,7 @@ Route::get('/services', fn() => response()->json(App\Models\Service::orderBy('no
 // ROUTES PROTÉGÉES (Authentification Sanctum)
 // =========================================================================
 Route::middleware(['auth:sanctum', CompteActif::class])->group(function () {
-    
+
     // --- Authentification ---
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
@@ -59,7 +59,7 @@ Route::middleware(['auth:sanctum', CompteActif::class])->group(function () {
 
     // --- Tableau de bord ---
     Route::get('/dashboard', [DashboardController::class, 'index']);
-    
+
     // --- Annuaire ---
     Route::get('/annuaire', [AnnuaireController::class, 'index']);
     Route::get('/annuaire/services', [AnnuaireController::class, 'services']);
@@ -71,12 +71,17 @@ Route::middleware(['auth:sanctum', CompteActif::class])->group(function () {
     Route::post('/notifications/tout-lire', [NotificationController::class, 'toutMarquerLues']);
     Route::post('/notifications/{notification}/lire', [NotificationController::class, 'marquerLue']);
 
-        // ============ CANAUX ============
-    Route::get('/canaux/mes-canaux', [CanalController::class, 'mesCanaux']);
-    Route::get('/canaux', [CanalController::class, 'index']);
-    Route::post('/canaux', [CanalController::class, 'store']);
-    Route::post('/canaux/{conversation}/rejoindre', [CanalController::class, 'rejoindre']);
-    Route::post('/canaux/{conversation}/quitter', [CanalController::class, 'quitter']);
+    // ============ CANAUX ============
+    Route::prefix('canaux')->group(function () {
+        Route::get('/mes-canaux', [CanalController::class, 'mesCanaux']); // ✅ AVANT /canaux/{id} pour éviter les conflits
+        Route::get('/', [CanalController::class, 'index']);
+        Route::post('/', [CanalController::class, 'store']);
+        Route::post('/{conversation}/rejoindre', [CanalController::class, 'rejoindre']);
+        Route::delete('/{conversation}/quitter', [CanalController::class, 'quitter']);
+        Route::post('/{conversation}/nommer-admin', [CanalController::class, 'nommerAdmin']); // ✅ Nouvelle route
+        Route::put('/{conversation}', [CanalController::class, 'update']);
+        Route::delete('/{conversation}', [CanalController::class, 'destroy']);
+    });
 
     // ============ CONVERSATIONS ============
     Route::get('/conversations', [ConversationController::class, 'index']);
@@ -101,10 +106,6 @@ Route::middleware(['auth:sanctum', CompteActif::class])->group(function () {
     Route::post('/conversations/{conversation}/typing', [MessageController::class, 'typing']);
     Route::patch('/messages/{message}', [MessageController::class, 'update']);
     Route::post('/messages/{message}/reactions', [App\Http\Controllers\ReactionController::class, 'toggle']);
-    Route::post('/messages/{message}/prise-en-compte', [App\Http\Controllers\SuiviController::class, 'priseEnCompte'])->middleware('throttle:60,1,suivi');
-    Route::get('/messages/{message}/suivi', [App\Http\Controllers\SuiviController::class, 'suivi']);
-    Route::get('/messages/{message}/versions', [App\Http\Controllers\SuiviController::class, 'versions']);
-    Route::get('/actions', [App\Http\Controllers\SuiviController::class, 'actions']);
     Route::delete('/messages/{message}', [MessageController::class, 'destroy']);
     Route::delete('/conversations/{conversation}/moi', [ConversationController::class, 'supprimerPourMoi']);
 

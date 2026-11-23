@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Search } from 'lucide-react'
+import NotificationsMenu from './NotificationsMenu'
 
 const TITRES = {
   '/': 'Tableau de bord',
@@ -88,11 +89,10 @@ export default function Header({ onMenu, refEmplacement, onRecherche }) {
       </div>
 
       {/* Actions à droite */}
-      {onRecherche && (
-        <div className="flex shrink-0 items-center gap-2">
-          <BoutonRecherche onClick={onRecherche} />
-        </div>
-      )}
+      <div className="flex shrink-0 items-center gap-2">
+        {onRecherche && <BoutonRecherche onClick={onRecherche} />}
+        <NotificationsMenu />
+      </div>
     </header>
   )
 }

@@ -1,19 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  AlertTriangle,
-  AtSign,
-  Bell,
-  Check,
-  CheckCheck,
-  ChevronDown,
-  ChevronRight,
-  Info,
-  Loader2,
-  MessageSquare,
-  Search,
-  SlidersHorizontal,
-  X,
+  AtSign, Bell, Check, CheckCheck, ChevronDown, ChevronRight,
+  Hash, Loader2, MessageSquare, Search, SlidersHorizontal, Users, X,
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import api from '../api'
@@ -21,34 +10,33 @@ import { messageErreur } from '../utils'
 
 const FILTRES_RAPIDES = [
   { id: 'toutes', libelle: 'Toutes', type: null },
-  { id: 'action', libelle: 'Actions', type: 'action_requise' },
-  { id: 'mention', libelle: 'Mentions', type: 'mention' },
-  { id: 'information', libelle: 'Infos', type: 'information' },
+  { id: 'canaux', libelle: 'Canaux', type: 'canal' },
+  { id: 'groupes', libelle: 'Groupes', type: 'groupe' },
+  { id: 'mentions', libelle: 'Mentions', type: 'mention' },
 ]
 
-// ✅ Couleurs thémées : mangue (jaune/orange), blue, indigo, sky
 const TYPES = {
-  action_requise: {
-    icone: AlertTriangle,
-    couleur: 'bg-mangue-300/30 text-mangue-500 dark:bg-mangue-400/20 dark:text-mangue-400',
-    barre: 'bg-mangue-500',
-    libelle: 'Action requise',
-  },
   mention: {
     icone: AtSign,
-    couleur: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-200 dark:text-indigo-800',
+    couleur: 'bg-indigo-100 text-indigo-700',
     barre: 'bg-indigo-500',
     libelle: 'Mention',
   },
-  information: {
-    icone: Info,
-    couleur: 'bg-blue-100 text-blue-700 dark:bg-blue-200 dark:text-blue-800',
+  canal: {
+    icone: Hash,
+    couleur: 'bg-blue-100 text-blue-700',
     barre: 'bg-blue-500',
-    libelle: 'Information',
+    libelle: 'Canal',
+  },
+  groupe: {
+    icone: Users,
+    couleur: 'bg-violet-100 text-violet-700',
+    barre: 'bg-violet-500',
+    libelle: 'Groupe',
   },
   message: {
     icone: MessageSquare,
-    couleur: 'bg-slate-100 text-slate-600 dark:bg-slate-200 dark:text-slate-700',
+    couleur: 'bg-slate-100 text-slate-600',
     barre: 'bg-slate-400',
     libelle: 'Message',
   },
@@ -56,8 +44,8 @@ const TYPES = {
 
 const TAILLE_PAGE = 50
 const INTERVALLE_ACTUALISATION = 60_000
-const CONTOUR = 'border-slate-200 dark:border-slate-300'
-const ERREUR_BLOC = 'border border-red-200 bg-red-50 text-red-800 dark:border-red-400/30 dark:bg-red-400/10 dark:text-red-200'
+const CONTOUR = 'border-slate-200'
+const ERREUR_BLOC = 'border border-red-200 bg-red-50 text-red-800'
 
 function formaterDateRelative(iso) {
   if (!iso) return ''
@@ -125,31 +113,20 @@ export default function Notifications() {
     }
   }, [])
 
-  useEffect(() => {
-    charger()
-  }, [charger])
+  useEffect(() => { charger() }, [charger])
 
   useEffect(() => {
-    const actualiser = () => {
-      if (document.visibilityState === 'visible') charger({ silencieux: true })
-    }
+    const actualiser = () => { if (document.visibilityState === 'visible') charger({ silencieux: true }) }
     const timer = setInterval(actualiser, INTERVALLE_ACTUALISATION)
     document.addEventListener('visibilitychange', actualiser)
-    return () => {
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', actualiser)
-    }
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', actualiser) }
   }, [charger])
 
-  useEffect(() => {
-    setLimite(TAILLE_PAGE)
-  }, [onglet, recherche, nonLuesSeulement])
+  useEffect(() => { setLimite(TAILLE_PAGE) }, [onglet, recherche, nonLuesSeulement])
 
   useEffect(() => {
     function surClicExterieur(e) {
-      if (panneauRef.current && !panneauRef.current.contains(e.target)) {
-        setFiltresOuverts(false)
-      }
+      if (panneauRef.current && !panneauRef.current.contains(e.target)) setFiltresOuverts(false)
     }
     if (filtresOuverts) {
       document.addEventListener('mousedown', surClicExterieur)
@@ -159,10 +136,7 @@ export default function Notifications() {
 
   useEffect(() => {
     function surTouche(e) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault()
-        rechercheRef.current?.focus()
-      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); rechercheRef.current?.focus() }
       if (e.key === 'Escape' && filtresOuverts) setFiltresOuverts(false)
     }
     document.addEventListener('keydown', surTouche)
@@ -190,22 +164,12 @@ export default function Notifications() {
 
   const visibles = filtrees.slice(0, limite)
   const resteAAfficher = filtrees.length - visibles.length
-
-  const epinglees = useMemo(
-    () => onglet === 'toutes' ? visibles.filter((n) => n.type === 'action_requise' && !n.est_lue) : [],
-    [visibles, onglet]
-  )
-  const parJour = useMemo(
-    () => grouperParJour(visibles.filter((n) => !epinglees.includes(n))),
-    [visibles, epinglees]
-  )
+  const parJour = useMemo(() => grouperParJour(visibles), [visibles])
 
   const nbNonLues = compteurs.toutes.nonLues
   const filtreActif = recherche.trim() !== '' || nonLuesSeulement
 
-  const chargerPlus = useCallback(() => {
-    if (resteAAfficher > 0) setLimite((l) => l + TAILLE_PAGE)
-  }, [resteAAfficher])
+  const chargerPlus = useCallback(() => { if (resteAAfficher > 0) setLimite((l) => l + TAILLE_PAGE) }, [resteAAfficher])
 
   useEffect(() => {
     if (!sentinelleRef.current || resteAAfficher <= 0) return
@@ -221,15 +185,11 @@ export default function Notifications() {
     if (n.est_lue) return
     const ref = n.reference_notification
     setEnCours(ref)
-    setToutes((actuels) =>
-      actuels.map((x) => x.reference_notification === ref ? { ...x, est_lue: true, date_lecture: new Date().toISOString() } : x)
-    )
+    setToutes((actuels) => actuels.map((x) => x.reference_notification === ref ? { ...x, est_lue: true, date_lecture: new Date().toISOString() } : x))
     try {
       await api.post(`/api/notifications/${ref}/lire`)
     } catch (e) {
-      setToutes((actuels) =>
-        actuels.map((x) => x.reference_notification === ref ? { ...x, est_lue: false, date_lecture: null } : x)
-      )
+      setToutes((actuels) => actuels.map((x) => x.reference_notification === ref ? { ...x, est_lue: false, date_lecture: null } : x))
       setErreur(messageErreur(e))
     } finally {
       setEnCours(null)
@@ -239,22 +199,21 @@ export default function Notifications() {
   async function toutMarquerLues() {
     try {
       await api.post('/api/notifications/tout-lire')
-      setToutes((actuels) => actuels.map((x) => (x.type === 'action_requise' ? x : { ...x, est_lue: true })))
+      setToutes((actuels) => actuels.map((x) => ({ ...x, est_lue: true })))
     } catch (e) {
       setErreur(messageErreur(e))
     }
   }
 
-  function reinitialiserFiltres() {
-    setRecherche('')
-    setNonLuesSeulement(false)
-  }
+  function reinitialiserFiltres() { setRecherche(''); setNonLuesSeulement(false) }
 
   return (
-    <div className="flex h-full flex-col bg-slate-50">
+    <div className="flex h-full flex-col bg-creme">
+      {/* Barre d'outils */}
       <div className="sticky top-0 z-10 border-b border-slate-200 bg-papier/95 px-6 py-4 backdrop-blur md:px-8">
         <div className="mx-auto max-w-[1600px]">
           <div className="flex flex-wrap items-center gap-3">
+            {/* Recherche */}
             <div className="relative w-full sm:w-80">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -263,46 +222,29 @@ export default function Notifications() {
                 value={recherche}
                 onChange={(e) => setRecherche(e.target.value)}
                 placeholder="Rechercher une notification… (Ctrl+K)"
-                className={`w-full rounded-lg border ${CONTOUR} bg-papier py-2 pl-9 pr-9 text-sm text-slate-900 placeholder-slate-400 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15`}
+                className={`w-full rounded-lg border ${CONTOUR} bg-papier py-2 pl-9 pr-9 text-sm text-slate-900 placeholder-slate-400 shadow-sm transition focus:border-action-500 focus:outline-none focus:ring-2 focus:ring-action-500/15`}
               />
               {recherche && (
-                <button
-                  type="button"
-                  onClick={() => setRecherche('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-                  aria-label="Effacer la recherche"
-                >
+                <button type="button" onClick={() => setRecherche('')} className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label="Effacer la recherche">
                   <X className="size-3.5" />
                 </button>
               )}
             </div>
 
-            <div className="flex items-center gap-1.5">
+            {/* Onglets */}
+            <div className="flex items-center gap-1.5 overflow-x-auto">
               {FILTRES_RAPIDES.map((o) => {
                 const actif = onglet === o.id
                 const { nonLues } = compteurs[o.id]
                 return (
-                  <button
-                    key={o.id}
-                    type="button"
-                    onClick={() => setOnglet(o.id)}
+                  <button key={o.id} type="button" onClick={() => setOnglet(o.id)}
                     className={`flex items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-semibold transition ${
-                      actif
-                        ? 'border-action-600 bg-action-600 text-white'
-                        : `${CONTOUR} bg-papier text-slate-700 hover:border-slate-300 hover:bg-slate-50`
+                      actif ? 'border-action-600 bg-action-600 text-white' : `${CONTOUR} bg-papier text-slate-700 hover:border-slate-300 hover:bg-slate-100`
                     }`}
                   >
                     {o.libelle}
                     {nonLues > 0 && (
-                      <span
-                        className={`min-w-[18px] rounded-full px-1.5 py-0.5 text-center text-[10px] font-bold leading-none ${
-                          actif
-                            ? 'bg-white/20 text-white'
-                            : o.id === 'action'
-                              ? 'bg-mangue-500 text-white'
-                              : 'bg-slate-200 text-slate-700 dark:bg-slate-400 dark:text-white'
-                        }`}
-                      >
+                      <span className={`min-w-[18px] rounded-full px-1.5 py-0.5 text-center text-[10px] font-bold leading-none ${actif ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
                         {nonLues}
                       </span>
                     )}
@@ -311,56 +253,35 @@ export default function Notifications() {
               })}
             </div>
 
+            {/* Filtre avancé */}
             <div className="relative" ref={panneauRef}>
-              <button
-                type="button"
-                onClick={() => setFiltresOuverts((v) => !v)}
+              <button type="button" onClick={() => setFiltresOuverts((v) => !v)}
                 className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition ${
-                  nonLuesSeulement
-                    ? 'border-action-600 bg-action-600/10 text-action-700 dark:bg-action-600/20 dark:text-action-300'
-                    : `${CONTOUR} bg-papier text-slate-700 hover:border-slate-300 hover:bg-slate-50`
+                  nonLuesSeulement ? 'border-action-600 bg-action-600/10 text-action-700' : `${CONTOUR} bg-papier text-slate-700 hover:border-slate-300 hover:bg-slate-100`
                 }`}
                 aria-expanded={filtresOuverts}
               >
-                <SlidersHorizontal className="size-3.5" />
-                Filtres
-                {nonLuesSeulement && (
-                  <span className="flex size-4 items-center justify-center rounded-full bg-action-600 text-[10px] font-bold text-white">1</span>
-                )}
+                <SlidersHorizontal className="size-3.5" /> Filtres
+                {nonLuesSeulement && <span className="flex size-4 items-center justify-center rounded-full bg-action-600 text-[10px] font-bold text-white">1</span>}
                 <ChevronDown className={`size-3.5 transition-transform ${filtresOuverts ? 'rotate-180' : ''}`} />
               </button>
 
               <AnimatePresence>
                 {filtresOuverts && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    transition={{ duration: 0.15 }}
-                    className="absolute left-0 top-full z-20 mt-2 w-72 rounded-xl border border-slate-200 bg-papier p-4 shadow-xl dark:border-slate-300"
+                  <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.15 }}
+                    className="absolute left-0 top-full z-20 mt-2 w-72 rounded-xl border border-slate-200 bg-papier p-4 shadow-xl"
                   >
                     <label className="flex cursor-pointer select-none items-center gap-2 text-sm font-medium text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={nonLuesSeulement}
-                        onChange={(e) => setNonLuesSeulement(e.target.checked)}
+                      <input type="checkbox" checked={nonLuesSeulement} onChange={(e) => setNonLuesSeulement(e.target.checked)}
                         className="size-4 rounded border-slate-300 accent-action-600 focus-visible:outline-2 focus-visible:outline-indigo-600"
                       />
                       Non lues seulement
                     </label>
-                    <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 dark:border-slate-200">
-                      <button
-                        type="button"
-                        onClick={() => { reinitialiserFiltres(); setFiltresOuverts(false) }}
-                        className="text-xs font-semibold text-slate-500 hover:text-slate-800"
-                      >
+                    <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+                      <button type="button" onClick={() => { reinitialiserFiltres(); setFiltresOuverts(false) }} className="text-xs font-semibold text-slate-500 hover:text-slate-800">
                         Tout effacer
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setFiltresOuverts(false)}
-                        className="rounded-md bg-action-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-action-700"
-                      >
+                      <button type="button" onClick={() => setFiltresOuverts(false)} className="rounded-md bg-action-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-action-700">
                         Appliquer
                       </button>
                     </div>
@@ -371,23 +292,13 @@ export default function Notifications() {
 
             <div className="ml-auto flex items-center gap-2">
               {filtreActif && (
-                <button
-                  type="button"
-                  onClick={reinitialiserFiltres}
-                  className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
-                >
-                  <X className="size-3.5" />
-                  Effacer
+                <button type="button" onClick={reinitialiserFiltres} className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800">
+                  <X className="size-3.5" /> Effacer
                 </button>
               )}
               {nbNonLues > 0 && (
-                <button
-                  type="button"
-                  onClick={toutMarquerLues}
-                  className={`inline-flex items-center gap-2 rounded-lg border ${CONTOUR} bg-papier px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50`}
-                >
-                  <CheckCheck className="size-4" aria-hidden="true" />
-                  Tout marquer comme lu
+                <button type="button" onClick={toutMarquerLues} className={`inline-flex items-center gap-2 rounded-lg border ${CONTOUR} bg-papier px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100`}>
+                  <CheckCheck className="size-4" aria-hidden="true" /> Tout marquer comme lu
                 </button>
               )}
             </div>
@@ -395,21 +306,19 @@ export default function Notifications() {
         </div>
       </div>
 
+      {/* Contenu */}
       <div className="flex-1 overflow-y-auto px-6 py-6 md:px-8">
         <div className="mx-auto max-w-[1600px]">
           {erreur && (
             <div className={`mb-4 flex items-center justify-between gap-3 rounded-lg px-4 py-2.5 text-sm ${ERREUR_BLOC}`} role="alert">
               <span>{erreur}</span>
-              <button type="button" onClick={() => charger()} className="shrink-0 font-semibold underline underline-offset-2 hover:no-underline">
-                Réessayer
-              </button>
+              <button type="button" onClick={() => charger()} className="shrink-0 font-semibold underline underline-offset-2 hover:no-underline">Réessayer</button>
             </div>
           )}
 
           {chargement ? (
             <div className="flex h-64 items-center justify-center gap-2 text-sm text-slate-500" role="status">
-              <Loader2 className="size-5 animate-spin text-blue-600" aria-hidden="true" />
-              Chargement des notifications…
+              <Loader2 className="size-5 animate-spin text-blue-600" aria-hidden="true" /> Chargement des notifications…
             </div>
           ) : filtrees.length === 0 ? (
             <div className="flex min-h-[400px] flex-col items-center justify-center px-6 text-center">
@@ -423,24 +332,13 @@ export default function Notifications() {
                 {filtreActif ? 'Aucune notification ne correspond à votre recherche ou à vos filtres.' : 'Vos notifications apparaîtront ici.'}
               </p>
               {filtreActif && (
-                <button
-                  type="button"
-                  onClick={reinitialiserFiltres}
-                  className={`mt-4 rounded-lg border ${CONTOUR} px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50`}
-                >
+                <button type="button" onClick={reinitialiserFiltres} className={`mt-4 rounded-lg border ${CONTOUR} bg-papier px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100`}>
                   Effacer les filtres
                 </button>
               )}
             </div>
           ) : (
             <div className="space-y-6">
-              {epinglees.length > 0 && (
-                <Section titre="À traiter" accent={`${epinglees.length}`}>
-                  {epinglees.map((n) => (
-                    <CarteNotification key={n.reference_notification} n={n} enCours={enCours === n.reference_notification} onMarquerLue={() => marquerLue(n)} />
-                  ))}
-                </Section>
-              )}
               {parJour.map(([jour, items]) => (
                 <Section key={jour} titre={jour}>
                   {items.map((n) => (
@@ -460,18 +358,11 @@ export default function Notifications() {
   )
 }
 
-function Section({ titre, accent, children }) {
+function Section({ titre, children }) {
   return (
     <section>
-      <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-600">
-        {titre}
-        {accent && (
-          <span className="rounded-full bg-mangue-300/40 px-2 py-0.5 text-xs font-bold text-mangue-500 dark:bg-mangue-400/20 dark:text-mangue-400">
-            {accent}
-          </span>
-        )}
-      </h3>
-      <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-papier shadow-sm dark:divide-slate-200">
+      <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-600">{titre}</h3>
+      <ul className="divide-y divide-slate-200/60 overflow-hidden rounded-xl border border-slate-200 bg-papier shadow-sm">
         {children}
       </ul>
     </section>
@@ -482,13 +373,10 @@ function CarteNotification({ n, enCours, onMarquerLue }) {
   const config = TYPES[n.type] ?? TYPES.message
   const Icone = config.icone
   const aLien = Boolean(n.reference_conversation)
-  const urgente = n.type === 'action_requise' && !n.est_lue
 
   const contenu = (
-    <div className={`relative flex items-start gap-4 px-4 py-4 ${n.est_lue ? '' : 'bg-blue-50/50 dark:bg-blue-100/10'}`}>
-      {!n.est_lue && (
-        <span className={`absolute inset-y-0 left-0 w-1 ${config.barre}`} aria-hidden="true" />
-      )}
+    <div className={`relative flex items-start gap-4 px-4 py-4 transition-colors ${n.est_lue ? '' : 'bg-blue-50/50'}`}>
+      {!n.est_lue && <span className={`absolute inset-y-0 left-0 w-1 ${config.barre}`} aria-hidden="true" />}
       <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${config.couleur}`} aria-hidden="true">
         <Icone className="size-5" />
       </span>
@@ -497,14 +385,9 @@ function CarteNotification({ n, enCours, onMarquerLue }) {
           <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${config.couleur}`}>
             {config.libelle}
           </span>
-          {urgente && (
-            <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-red-700 dark:bg-red-400/15 dark:text-red-300">
-              Prioritaire
-            </span>
-          )}
           {!n.est_lue && <span className="sr-only">Non lue</span>}
         </div>
-        <p className={`mt-2 text-sm leading-relaxed ${n.est_lue ? 'text-slate-600' : 'text-slate-900'}`}>
+        <p className={`mt-2 text-sm leading-relaxed ${n.est_lue ? 'text-slate-600' : 'text-slate-900 font-medium'}`}>
           {n.extrait ?? 'Nouvelle activité'}
         </p>
       </div>
@@ -514,18 +397,14 @@ function CarteNotification({ n, enCours, onMarquerLue }) {
         </time>
         <div className="flex items-center gap-2">
           {!n.est_lue && (
-            <button
-              type="button"
-              onClick={(e) => { e.preventDefault(); e.stopPropagation(); onMarquerLue() }}
-              disabled={enCours}
-              className="flex size-7 items-center justify-center rounded-full text-slate-400 transition hover:bg-papier hover:text-indigo-600 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-50"
-              aria-label="Marquer comme lue"
-              title="Marquer comme lue"
+            <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); onMarquerLue() }} disabled={enCours}
+              className="flex size-7 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-200 hover:text-indigo-600 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-50"
+              aria-label="Marquer comme lue" title="Marquer comme lue"
             >
               {enCours ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Check className="size-4" aria-hidden="true" />}
             </button>
           )}
-          {aLien && <ChevronRight className="size-4 text-slate-300 dark:text-slate-400" aria-hidden="true" />}
+          {aLien && <ChevronRight className="size-4 text-slate-300" aria-hidden="true" />}
         </div>
       </div>
     </div>
@@ -534,11 +413,7 @@ function CarteNotification({ n, enCours, onMarquerLue }) {
   if (aLien) {
     return (
       <li>
-        <Link
-          to={`/conversations/${n.reference_conversation}`}
-          className="block transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600"
-          onClick={onMarquerLue}
-        >
+        <Link to={`/conversations/${n.reference_conversation}`} className="block transition hover:bg-slate-100/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600" onClick={onMarquerLue}>
           {contenu}
         </Link>
       </li>

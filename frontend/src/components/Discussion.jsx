@@ -2,30 +2,25 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  ArrowLeft, ChevronDown, ChevronUp, Hash, Loader2, Paperclip, Pencil, Reply,
-  Search, SendHorizontal, X, Smile,
+  ArrowLeft, ChevronDown, ChevronUp, Hash, Loader2, Pencil, Reply,
+  Search, X,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import api from '../api'
 import { useAuth } from '../AuthContext'
 import useConversationTempsReel from '../conversationTempsReel'
 import useSignalerFrappe from '../signalerFrappe'
-import { libelleJour, messageErreur, tailleLisible } from '../utils'
+import { libelleJour, messageErreur } from '../utils'
 import { Avatar, Bouton } from './ui'
 import EmojiPicker, { LARGEUR_PICKER, HAUTEUR_PICKER } from './EmojiPicker'
 import Bulle, { BulleAnimee } from './Bulle'
 import FondDiscussion from './FondDiscussion'
 import NotificationsMenu from './NotificationsMenu'
 import ParametresGroupe from './ParametresGroupe'
+import ParametresCanal from './ParametresCanal'
+import ZoneSaisie from './ZoneSaisie'
 
-const TYPES_ACCEPTES = '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.txt,.csv,.png,.jpg,.jpeg,.gif,.webp'
-const EXTENSIONS = new Set(TYPES_ACCEPTES.split(',').map((e) => e.slice(1)))
-const MAX_FICHIERS = 5
-const MAX_OCTETS = 10 * 1024 * 1024
-const MAX_CARACTERES = 5000
 const MAX_REACTIONS_PAR_USER = 3
-const HAUTEUR_MAX_TEXTAREA = 200
-
 const DELAI_GROUPE_MS = 5 * 60 * 1000
 const DISTANCE_BOUTON_BAS = 200
 const DISTANCE_AUTO_LOAD = 200
@@ -34,18 +29,14 @@ const MASQUE_BAS = 'linear-gradient(to bottom, #000 calc(100% - 28px), transpare
 const FOCUS =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action-600'
 
-function extension(nom) {
-  return nom.includes('.') ? nom.split('.').pop().toLowerCase() : ''
+function normaliser(s) {
+  return (s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 }
 
 function fusionner(anciens, nouveaux) {
   if (nouveaux.length === 0) return anciens
   const min = nouveaux[0].reference_message
   return [...anciens.filter((m) => m.reference_message < min), ...nouveaux]
-}
-
-function normaliser(s) {
-  return (s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 }
 
 function PointsEcriture() {
@@ -89,7 +80,6 @@ export default function Discussion({ conversation, onLu, onRetour }) {
   const ref = conversation.reference_conversation
 
   const [parametresOuverts, setParametresOuverts] = useState(false)
-
   const [messages, setMessages] = useState([])
   const [peutPlus, setPeutPlus] = useState(false)
   const [texte, setTexte] = useState('')
@@ -98,11 +88,9 @@ export default function Discussion({ conversation, onLu, onRetour }) {
   const [edition, setEdition] = useState(null)
   const [envoi, setEnvoi] = useState(false)
   const [erreur, setErreur] = useState('')
-  const [survol, setSurvol] = useState(false)
 
   const [chargementInitial, setChargementInitial] = useState(true)
   const [chargementPrecedents, setChargementPrecedents] = useState(false)
-
   const [loin, setLoin] = useState(false)
   const [nouveaux, setNouveaux] = useState(0)
 
@@ -110,15 +98,11 @@ export default function Discussion({ conversation, onLu, onRetour }) {
   const [requete, setRequete] = useState('')
   const [decalage, setDecalage] = useState(0)
 
-  const [pickerSaisieOuvert, setPickerSaisieOuvert] = useState(false)
-  const [pickerSaisieCoords, setPickerSaisieCoords] = useState({ bottom: 0, left: 0 })
-
   const [pickerPour, setPickerPour] = useState(null)
   const [pickerCoords, setPickerCoords] = useState({ top: 0, left: 0 })
 
   const zone = useRef(null)
   const textareaRef = useRef(null)
-  const boutonEmojiRef = useRef(null)
   const champRechercheRef = useRef(null)
   const coller = useRef(true)
   const premiere = useRef(true)
@@ -126,18 +110,19 @@ export default function Discussion({ conversation, onLu, onRetour }) {
   const derniereRef = useRef(null)
   const chargementPrecedentsRef = useRef(false)
 
-  // ✅ NOUVEAU : détecte si l'utilisateur est proche du haut (pour cacher le bouton)
   const [procheDuHaut, setProcheDuHaut] = useState(true)
 
-  const jeSuisMembre = conversation.participants?.some(
-    (p) => p.matricule === utilisateur.matricule
-  )
+  // ✅ GESTION DES PERMISSIONS (CANAL vs GROUPE)
   const estCanal = conversation.type === 'CANAL'
-  const peutEcrire =
-    estCanal
-      ? jeSuisMembre
-      : conversation.type !== 'DIFFUSION' ||
-        conversation.matricule_createur === utilisateur.matricule
+  const monRole = conversation.participants?.find(
+    (p) => p.matricule === utilisateur.matricule
+  )?.role
+  const estAdmin = monRole === 'ADMIN'
+  const jeSuisMembre = !!monRole
+
+  const peutEcrire = estCanal
+    ? estAdmin // Dans un canal, SEULS les admins peuvent écrire
+    : conversation.type !== 'DIFFUSION' || conversation.matricule_createur === utilisateur.matricule
 
   const charger = useCallback(async () => {
     try {
@@ -250,13 +235,6 @@ export default function Discussion({ conversation, onLu, onRetour }) {
   }
 
   useEffect(() => {
-    const el = textareaRef.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = Math.min(el.scrollHeight, HAUTEUR_MAX_TEXTAREA) + 'px'
-  }, [texte])
-
-  useEffect(() => {
     const el = zone.current
     if (el && coller.current) el.scrollTop = el.scrollHeight
 
@@ -274,7 +252,6 @@ export default function Discussion({ conversation, onLu, onRetour }) {
     derniereRef.current = Math.max(derniereRef.current ?? 0, dernier.reference_message)
   }, [messages, utilisateur.matricule])
 
-  /* ========== Scroll : auto-load + détection proche du haut ========== */
   useEffect(() => {
     const el = zone.current
     if (!el) return
@@ -285,17 +262,14 @@ export default function Discussion({ conversation, onLu, onRetour }) {
       setLoin(distance > DISTANCE_BOUTON_BAS)
       if (distance < 80) setNouveaux(0)
 
-      // ✅ Détecte si on est proche du haut (pour cacher le bouton fallback)
       const procheHaut = el.scrollTop < DISTANCE_AUTO_LOAD * 2
       setProcheDuHaut(procheHaut)
 
-      // Déclenche l'auto-load uniquement quand proche du haut
       if (el.scrollTop < DISTANCE_AUTO_LOAD && peutPlus && !chargementPrecedentsRef.current && !chargementInitial) {
         chargerPlus()
       }
     }
 
-    // ✅ Appel initial pour synchroniser l'état
     surScroll()
 
     el.addEventListener('scroll', surScroll, { passive: true })
@@ -343,48 +317,6 @@ export default function Discussion({ conversation, onLu, onRetour }) {
     } finally {
       chargementPrecedentsRef.current = false
       setChargementPrecedents(false)
-    }
-  }
-
-  function ajouter(liste) {
-    if (liste.length === 0) return
-    const total = [...fichiers, ...liste]
-    if (total.length > MAX_FICHIERS) {
-      setErreur(`${MAX_FICHIERS} fichiers maximum par message.`)
-      return
-    }
-    const interdit = liste.find((f) => !EXTENSIONS.has(extension(f.name)))
-    if (interdit) {
-      setErreur(`Format non accepté : ${interdit.name}`)
-      return
-    }
-    const trop = total.find((f) => f.size > MAX_OCTETS)
-    if (trop) {
-      setErreur(`${trop.name} dépasse 10 Mo.`)
-      return
-    }
-    setErreur('')
-    setFichiers(total)
-  }
-
-  function surChoixFichiers(e) {
-    const choisis = Array.from(e.target.files)
-    e.target.value = ''
-    ajouter(choisis)
-  }
-
-  function surDepot(e) {
-    e.preventDefault()
-    setSurvol(false)
-    if (edition) return
-    ajouter(Array.from(e.dataTransfer.files))
-  }
-
-  function surColler(e) {
-    const collés = Array.from(e.clipboardData?.files ?? [])
-    if (collés.length > 0 && !edition) {
-      e.preventDefault()
-      ajouter(collés)
     }
   }
 
@@ -499,44 +431,10 @@ export default function Discussion({ conversation, onLu, onRetour }) {
     setPickerPour(m)
   }
 
-  function basculerPickerSaisie() {
-    if (pickerSaisieOuvert) {
-      setPickerSaisieOuvert(false)
-      return
-    }
-    const rect = boutonEmojiRef.current?.getBoundingClientRect()
-    if (!rect) return
-    const left = Math.max(8, Math.min(rect.left, window.innerWidth - LARGEUR_PICKER - 8))
-    setPickerSaisieCoords({ bottom: window.innerHeight - rect.top + 8, left })
-    setPickerSaisieOuvert(true)
-  }
-
-  function insererEmoji(emoji) {
-    const el = textareaRef.current
-    const debut = el?.selectionStart ?? texte.length
-    const fin = el?.selectionEnd ?? texte.length
-    const nouveau = texte.slice(0, debut) + emoji + texte.slice(fin)
-    if (nouveau.length > MAX_CARACTERES) return
-    setTexte(nouveau)
-    signalerFrappe()
-    requestAnimationFrame(() => {
-      el?.focus()
-      const position = debut + emoji.length
-      el?.setSelectionRange(position, position)
-    })
-  }
-
   function annulerContexte() {
     setEdition(null)
     setReponseA(null)
     setTexte('')
-  }
-
-  function surTouche(e) {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
-      e.preventDefault()
-      envoyer()
-    }
   }
 
   const autre = conversation.participants?.find((p) => p.matricule !== utilisateur.matricule)
@@ -550,7 +448,6 @@ export default function Discussion({ conversation, onLu, onRetour }) {
       ? autre?.poste
       : `${nbParticipants} participants · ${conversation.participants?.map((p) => p.prenom).join(', ')}`
 
-  const peutEnvoyer = !envoi && (texte.trim() !== '' || fichiers.length > 0)
   const boutonBas = loin || nouveaux > 0
 
   const parJour = new Map()
@@ -571,11 +468,6 @@ export default function Discussion({ conversation, onLu, onRetour }) {
     }),
   }))
 
-  // ✅ Calcul : le bouton fallback n'apparaît QUE si l'auto-load ne peut pas s'en charger.
-  // Conditions cumulatives :
-  // - plus rien à charger en cours (ni initial ni précédents)
-  // - il reste des messages à charger
-  // - l'utilisateur N'EST PAS déjà proche du haut (sinon auto-load gère)
   const afficherBoutonFallback =
     peutPlus &&
     !chargementInitial &&
@@ -590,6 +482,14 @@ export default function Discussion({ conversation, onLu, onRetour }) {
       />
     )
   }
+  if (parametresOuverts && estCanal) {
+  return (
+    <ParametresCanal
+      conversation={conversation}
+      onRetour={() => setParametresOuverts(false)}
+    />
+  )
+}
 
   return (
     <div className="relative isolate flex h-full min-h-0 flex-col overflow-hidden">
@@ -607,26 +507,32 @@ export default function Discussion({ conversation, onLu, onRetour }) {
         </button>
 
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          {estCanal ? (
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-xl text-blue-600 dark:bg-blue-100 dark:text-blue-800">
-                {conversation.emoji_canal === '#' || !conversation.emoji_canal ? (
-                  <Hash className="size-5" />
-                ) : (
-                  <span aria-hidden="true">{conversation.emoji_canal}</span>
-                )}
-              </span>
-              <div className="min-w-0">
-                <h2 className="truncate font-semibold leading-tight text-slate-900">
-                  #{conversation.identifiant_canal}
-                </h2>
-                {sousTitre && <p className="truncate text-xs text-slate-500">{sousTitre}</p>}
-              </div>
+                  {estCanal ? (
+          <button
+            type="button"
+            onClick={() => setParametresOuverts(true)}
+            className={`-mx-2 flex min-w-0 items-center gap-3 rounded-lg px-2 py-1 text-left transition hover:bg-slate-900/5 dark:hover:bg-white/5 ${FOCUS}`}
+            aria-label={`Ouvrir les paramètres du canal #${conversation.identifiant_canal}`}
+          >
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-xl text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
+              {conversation.emoji_canal === '#' || !conversation.emoji_canal ? (
+                <Hash className="size-5" />
+              ) : (
+                <span aria-hidden="true">{conversation.emoji_canal}</span>
+              )}
+            </span>
+            <div className="min-w-0">
+              <h2 className="truncate font-semibold leading-tight text-slate-900">
+                #{conversation.identifiant_canal}
+              </h2>
+              {sousTitre && <p className="truncate text-xs text-slate-500">{sousTitre}</p>}
             </div>
-          ) : conversation.type === 'DIRECT' && autre?.matricule ? (
+          </button>
+        ) : conversation.type === 'DIRECT' && autre?.matricule ? (
+
             <Link
               to={`/utilisateurs/${autre.matricule}`}
-              className={`-mx-2 flex min-w-0 items-center gap-3 rounded-lg px-2 py-1 transition hover:bg-slate-900/5 ${FOCUS}`}
+              className={`-mx-2 flex min-w-0 items-center gap-3 rounded-lg px-2 py-1 transition hover:bg-slate-900/5 dark:hover:bg-white/5 ${FOCUS}`}
             >
               <Avatar prenom={autre.prenom} nom={autre.nom} photoUrl={autre.photo_url} />
               <div className="min-w-0">
@@ -638,7 +544,7 @@ export default function Discussion({ conversation, onLu, onRetour }) {
             <button
               type="button"
               onClick={() => setParametresOuverts(true)}
-              className={`-mx-2 flex min-w-0 items-center gap-3 rounded-lg px-2 py-1 text-left transition hover:bg-slate-900/5 ${FOCUS}`}
+              className={`-mx-2 flex min-w-0 items-center gap-3 rounded-lg px-2 py-1 text-left transition hover:bg-slate-900/5 dark:hover:bg-white/5 ${FOCUS}`}
               aria-label={`Ouvrir les paramètres du groupe ${conversation.titre}`}
             >
               <Avatar prenom={conversation.titre} nom="" photoUrl={conversation.photo_url} />
@@ -667,7 +573,7 @@ export default function Discussion({ conversation, onLu, onRetour }) {
           className={`flex size-9 shrink-0 items-center justify-center rounded-full transition ${FOCUS} ${
             rechercheOuverte
               ? 'bg-slate-200 text-slate-900'
-              : 'text-slate-600 hover:bg-slate-900/5 hover:text-slate-900'
+              : 'text-slate-600 hover:bg-slate-900/5 hover:text-slate-900 dark:hover:bg-white/5'
           }`}
         >
           <Search className="size-[18px]" aria-hidden="true" />
@@ -748,7 +654,6 @@ export default function Discussion({ conversation, onLu, onRetour }) {
         >
           <div className="mx-auto flex w-full max-w-4xl flex-col">
 
-            {/* Indicateur de chargement des anciens messages */}
             {chargementPrecedents && (
               <div className="flex justify-center py-3" role="status" aria-live="polite">
                 <Loader2 className="size-5 animate-spin text-slate-400" aria-hidden="true" />
@@ -756,8 +661,6 @@ export default function Discussion({ conversation, onLu, onRetour }) {
               </div>
             )}
 
-            {/* ✅ Bouton fallback : uniquement si l'auto-load ne peut pas s'en charger.
-                Caché tant que chargementInitial, chargementPrecedents, ou si on est déjà proche du haut. */}
             {afficherBoutonFallback && (
               <Bouton
                 className="mb-2 self-center text-xs"
@@ -768,17 +671,15 @@ export default function Discussion({ conversation, onLu, onRetour }) {
               </Bouton>
             )}
 
-            {/* Chargement initial : skeleton */}
             {chargementInitial && messages.length === 0 && <SqueletteMessages />}
 
-            {/* Aucun message ET chargement terminé */}
             {!chargementInitial && messages.length === 0 && (
               <div className="flex flex-col items-center gap-2 py-16 text-center">
                 <div className="flex size-14 items-center justify-center rounded-full bg-slate-100 text-slate-400 dark:bg-slate-700/40">
                   <Hash className="size-6" aria-hidden="true" />
                 </div>
                 <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                  Aucun message pour l’instant
+                  Aucun message pour l'instant
                 </p>
                 <p className="max-w-xs text-xs text-slate-500">
                   {peutEcrire ? 'Écrivez le premier message ci-dessous.' : 'Vous pourrez participer dès que vous aurez rejoint cet espace.'}
@@ -856,7 +757,7 @@ export default function Discussion({ conversation, onLu, onRetour }) {
                   )}
                   <span className="sr-only">
                     {typingUsers.map((u) => u.nom_complet).join(', ')}
-                    {typingUsers.length > 1 ? ' sont en train d’écrire…' : ' est en train d’écrire…'}
+                    {typingUsers.length > 1 ? " sont en train d'écrire…" : " est en train d'écrire…"}
                   </span>
                 </motion.div>
               )}
@@ -908,153 +809,50 @@ export default function Discussion({ conversation, onLu, onRetour }) {
         <footer className="shrink-0 px-4 pb-4 pt-2 md:px-6">
           <div className="mx-auto w-full max-w-4xl">
             {erreur && (
-              <p className="mb-2 px-2 text-sm text-red-600 dark:text-red-400" role="alert">{erreur}</p>
+              <p className="mb-2 px-2 text-sm text-red-600 dark:text-red-400" role="alert">
+                {erreur}
+              </p>
             )}
 
-            <div
-              onDragOver={(e) => { if (!edition) { e.preventDefault(); setSurvol(true) } }}
-              onDragLeave={() => setSurvol(false)}
-              onDrop={surDepot}
-              className={`rounded-3xl border bg-papier/90 shadow-lg shadow-black/5 backdrop-blur-xl transition focus-within:border-action-500 focus-within:ring-4 focus-within:ring-action-500/15 ${
-                survol ? 'border-action-500 ring-4 ring-action-500/15' : 'border-slate-200'
-              }`}
-            >
-              {(reponseA || edition) && (
-                <div className="mx-3 mt-3 flex items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-700">
+            {(reponseA || edition) && (
+              <div className="mb-3 flex items-center gap-2.5 rounded-xl border-l-4 border-action-500 bg-slate-100 px-3.5 py-2 text-sm text-slate-700 shadow-sm">
+                {edition
+                  ? <Pencil className="size-4 shrink-0 text-action-600" aria-hidden="true" />
+                  : <Reply className="size-4 shrink-0 text-action-600" aria-hidden="true" />}
+                <span className="min-w-0 flex-1 truncate font-medium">
                   {edition
-                    ? <Pencil className="size-4 shrink-0 text-slate-500" aria-hidden="true" />
-                    : <Reply className="size-4 shrink-0 text-slate-500" aria-hidden="true" />}
-                  <span className="min-w-0 flex-1 truncate">
-                    {edition
-                      ? 'Modification du message'
-                      : `Réponse à ${reponseA.expediteur?.prenom ?? ''} : ${(reponseA.contenu ?? 'pièce jointe').slice(0, 60)}`}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={annulerContexte}
-                    aria-label="Annuler"
-                    className="rounded-md p-0.5 text-slate-500 hover:bg-slate-200"
-                  >
-                    <X className="size-4" aria-hidden="true" />
-                  </button>
-                </div>
-              )}
-
-              {fichiers.length > 0 && (
-                <ul className="flex flex-wrap gap-2 px-4 pt-3">
-                  {fichiers.map((f, i) => (
-                    <li key={`${f.name}-${i}`}>
-                      <button
-                        type="button"
-                        onClick={() => setFichiers(fichiers.filter((_, j) => j !== i))}
-                        className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs text-slate-700 transition hover:bg-slate-100"
-                        aria-label={`Retirer ${f.name}`}
-                      >
-                        <Paperclip className="size-3.5" aria-hidden="true" />
-                        <span className="max-w-[180px] truncate">{f.name}</span>
-                        <span className="text-slate-500">({tailleLisible(f.size)})</span>
-                        <X className="size-3.5" aria-hidden="true" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-
-              <textarea
-                ref={textareaRef}
-                value={texte}
-                onChange={(e) => {
-                  setTexte(e.target.value)
-                  signalerFrappe()
-                }}
-                onKeyDown={surTouche}
-                onPaste={surColler}
-                placeholder={edition ? 'Modifiez votre message…' : 'Écrivez un message… '}
-                aria-label="Message"
-                rows={1}
-                maxLength={MAX_CARACTERES}
-                spellCheck={false}
-                autoCorrect="off"
-                autoCapitalize="sentences"
-                className="defilement-fin block max-h-[200px] min-h-[52px] w-full resize-none overflow-y-auto bg-transparent px-5 pb-1 pt-4 text-[15px] leading-6 text-slate-900 caret-action-600 placeholder-slate-500 focus:outline-none"
-              />
-
-              <div className="flex items-center gap-1 px-3 pb-3 pt-1">
-                {!edition && (
-                  <label
-                    className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-                    title="Joindre un fichier"
-                  >
-                    <Paperclip className="size-[18px]" aria-hidden="true" />
-                    <span className="sr-only">Joindre un fichier</span>
-                    <input type="file" multiple accept={TYPES_ACCEPTES} onChange={surChoixFichiers} hidden />
-                  </label>
-                )}
-
+                    ? 'Modification du message'
+                    : `Réponse à ${reponseA.expediteur?.prenom ?? ''} : ${(reponseA.contenu ?? 'pièce jointe').slice(0, 60)}`}
+                </span>
                 <button
-                  ref={boutonEmojiRef}
                   type="button"
-                  onClick={basculerPickerSaisie}
-                  aria-expanded={pickerSaisieOuvert}
-                  title="Emojis"
-                  aria-label="Ouvrir le sélecteur d'emojis"
-                  className={`flex size-9 shrink-0 items-center justify-center rounded-full transition ${
-                    pickerSaisieOuvert ? 'bg-slate-200 text-slate-900' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
+                  onClick={annulerContexte}
+                  aria-label="Annuler"
+                  className="rounded-md p-1 text-slate-500 transition-colors hover:bg-slate-200"
                 >
-                  <Smile className="size-[18px]" aria-hidden="true" />
+                  <X className="size-4" aria-hidden="true" />
                 </button>
-
-                <span className="flex-1" />
-
-                {texte.length > MAX_CARACTERES * 0.9 && (
-                  <span className="text-xs font-medium text-amber-700 dark:text-amber-300" aria-live="polite">
-                    {texte.length} / {MAX_CARACTERES}
-                  </span>
-                )}
-
-                <motion.button
-                  type="button"
-                  onClick={envoyer}
-                  disabled={!peutEnvoyer}
-                  animate={{ scale: peutEnvoyer ? 1 : 0.9 }}
-                  whileTap={peutEnvoyer ? { scale: 0.88 } : undefined}
-                  transition={{ type: 'spring', stiffness: 500, damping: 18 }}
-                  title={edition ? 'Enregistrer' : 'Envoyer'}
-                  aria-label={edition ? 'Enregistrer' : 'Envoyer'}
-                  className={`flex size-10 shrink-0 items-center justify-center rounded-full bg-action-600 text-white shadow-sm transition-colors hover:bg-action-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none ${FOCUS}`}
-                >
-                  {envoi ? (
-                    <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" role="status" aria-label="Envoi en cours" />
-                  ) : (
-                    <SendHorizontal className="size-[18px]" aria-hidden="true" />
-                  )}
-                </motion.button>
               </div>
-            </div>
+            )}
+
+            <ZoneSaisie
+              texte={texte}
+              onTexte={setTexte}
+              fichiers={fichiers}
+              onFichiers={setFichiers}
+              onEnvoyer={envoyer}
+              onErreur={setErreur}
+              onFrappe={signalerFrappe}
+              envoi={envoi}
+              placeholder={edition ? 'Modifiez votre message…' : 'Écrivez un message…'}
+            />
           </div>
-
-          {pickerSaisieOuvert && createPortal(
-            <div className="fixed inset-0 z-[100]" onClick={() => setPickerSaisieOuvert(false)}>
-              <div
-                className="absolute"
-                style={{ bottom: pickerSaisieCoords.bottom, left: pickerSaisieCoords.left }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <EmojiPicker
-                  onSelection={insererEmoji}
-                  onFermer={() => setPickerSaisieOuvert(false)}
-                />
-              </div>
-            </div>,
-            document.body
-          )}
         </footer>
       ) : (
         <footer className="shrink-0 border-t border-slate-200 bg-papier p-4 text-center text-sm text-slate-600">
           {erreur && <p className="mb-2 text-red-600 dark:text-red-400" role="alert">{erreur}</p>}
           {estCanal
-            ? 'Vous n\'êtes pas membre de ce canal. Rejoignez-le pour participer.'
+            ? 'Canal de diffusion : seuls les administrateurs peuvent publier.'
             : 'Diffusion : seul le créateur peut écrire dans cette conversation.'}
         </footer>
       )}

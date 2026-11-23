@@ -308,7 +308,7 @@ function Grille({ emojis, onChoisir }) {
             onClick={() => onChoisir(emoji)}
             title={nom}
             aria-label={`${nom} ${emoji}`}
-            className="flex size-9 items-center justify-center rounded-lg text-xl transition-all hover:scale-110 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E95420] active:scale-95"
+            className="flex size-9 items-center justify-center rounded-lg text-xl transition-all hover:scale-110 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E95420] active:scale-95"
           >
             {emoji}
           </button>
@@ -386,11 +386,11 @@ export default function EmojiPicker({ onSelection, onFermer }) {
     <div
       role="dialog"
       aria-label="Sélecteur d'émojis"
-      className="flex flex-col overflow-hidden rounded-2xl bg-white"
+      className="flex flex-col overflow-hidden rounded-2xl bg-papier border border-slate-200 dark:border-slate-800"
       style={{
         width: LARGEUR_PICKER,
         height: HAUTEUR_PICKER,
-        boxShadow: '0 20px 40px -12px rgba(15, 23, 42, 0.25), 0 0 0 1px rgba(15, 23, 42, 0.06)',
+        boxShadow: '0 20px 40px -12px rgb(0 0 0 / 0.25)',
       }}
     >
       {/* Recherche + fermeture */}
@@ -404,7 +404,7 @@ export default function EmojiPicker({ onSelection, onFermer }) {
             onChange={(e) => setRecherche(e.target.value)}
             placeholder="Rechercher un émoji…"
             aria-label="Rechercher un émoji"
-            className="h-9 w-full rounded-lg bg-slate-100 pl-8 pr-8 text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E95420]/60"
+            className="h-9 w-full rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 pl-8 pr-8 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-[#E95420]/60"
           />
           {recherche && (
             <button
@@ -432,7 +432,7 @@ export default function EmojiPicker({ onSelection, onFermer }) {
 
       {/* Onglets de catégories */}
       {!terme && (
-        <div className="flex items-center justify-between border-b border-slate-100 px-2" role="tablist" aria-label="Catégories">
+        <div className="flex items-center justify-between border-b border-slate-200/60 dark:border-slate-800 px-2" role="tablist" aria-label="Catégories">
           {sections.map((s) => (
             <button
               key={s.id}
@@ -461,7 +461,7 @@ export default function EmojiPicker({ onSelection, onFermer }) {
       <div
         ref={liste}
         onScroll={surDefilement}
-        className="relative flex-1 overflow-y-auto bg-white px-3 py-2"
+        className="relative flex-1 overflow-y-auto bg-papier px-3 py-2"
         style={{ overscrollBehavior: 'contain' }}
       >
         {terme ? (
