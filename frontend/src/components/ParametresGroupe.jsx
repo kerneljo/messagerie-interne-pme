@@ -274,7 +274,7 @@ export default function ParametresGroupe({ conversation, onRetour }) {
           title="Retour"
           className="flex size-9 shrink-0 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-900/5 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
         >
-          <ArrowLeft className="size-[18px]" />
+          <ArrowLeft className="size-4.5" />
         </button>
         <h1 className="min-w-0 flex-1 truncate font-semibold text-slate-900">Paramètres du groupe</h1>
       </header>

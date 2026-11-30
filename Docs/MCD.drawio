@@ -1,13 +1,13 @@
 <mxfile host="Electron">
   <diagram name="Page-1" id="2QIPuRhsFvBrV_QVnojj">
-    <mxGraphModel dx="1641" dy="876" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+    <mxGraphModel dx="1653" dy="876" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
         <mxCell id="8H4OFWeL4i45_2TZlau7-27" edge="1" parent="1" source="8H4OFWeL4i45_2TZlau7-1" style="edgeStyle=elbowEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;shape=wire;dashed=1;startArrow=none;startFill=0;endArrow=none;endFill=0;" target="8H4OFWeL4i45_2TZlau7-10" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="8H4OFWeL4i45_2TZlau7-1" parent="1" style="shape=rectangle;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fillColor=#e8f0fe;strokeColor=#1a73e8;fontSize=11;" value="&lt;b&gt;UTILISATEUR&lt;/b&gt;&lt;hr&gt;&lt;u&gt;matricule&lt;/u&gt;&lt;br&gt;nom&lt;br&gt;prenom&lt;br&gt;email (unique)&lt;br&gt;mot_de_passe&lt;br&gt;photo_profil&lt;br&gt;statut_compte&lt;br&gt;derniere_connexion&lt;br&gt;date_inscription" vertex="1">
+        <mxCell id="8H4OFWeL4i45_2TZlau7-1" parent="1" style="shape=rectangle;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fillColor=#e8f0fe;strokeColor=#1a73e8;fontSize=11;" value="&lt;b&gt;UTILISATEUR&lt;/b&gt;&lt;hr&gt;&lt;u&gt;matricule&lt;/u&gt;&lt;br&gt;nom&lt;br&gt;prenom&lt;br&gt;email&lt;br&gt;mot_de_passe&lt;br&gt;photo_profil&lt;br&gt;statut_compte&lt;br&gt;derniere_connexion&lt;br&gt;date_inscription" vertex="1">
           <mxGeometry height="200" width="200" x="40" y="300" as="geometry" />
         </mxCell>
         <mxCell id="8H4OFWeL4i45_2TZlau7-2" parent="1" style="shape=rectangle;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fillColor=#e8f0fe;strokeColor=#1a73e8;fontSize=11;" value="&lt;b&gt;SERVICE&lt;/b&gt;&lt;hr&gt;&lt;u&gt;code_service&lt;/u&gt;&lt;br&gt;nom_service" vertex="1">
@@ -16,10 +16,10 @@
         <mxCell id="8H4OFWeL4i45_2TZlau7-3" parent="1" style="shape=rectangle;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fillColor=#e8f0fe;strokeColor=#1a73e8;fontSize=11;" value="&lt;b&gt;ROLE&lt;/b&gt;&lt;hr&gt;&lt;u&gt;code_role&lt;/u&gt;&lt;br&gt;libelle" vertex="1">
           <mxGeometry height="90" width="220" x="30" y="705" as="geometry" />
         </mxCell>
-        <mxCell id="8H4OFWeL4i45_2TZlau7-4" parent="1" style="shape=rectangle;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fillColor=#e8f0fe;strokeColor=#1a73e8;fontSize=11;" value="&lt;b&gt;POSTE&lt;/b&gt;&lt;hr&gt;&lt;u&gt;code_poste&lt;/u&gt;&lt;br&gt;libelle (unique)&lt;br&gt;description&lt;br&gt;actif&lt;br&gt;date_creation" vertex="1">
+        <mxCell id="8H4OFWeL4i45_2TZlau7-4" parent="1" style="shape=rectangle;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fillColor=#e8f0fe;strokeColor=#1a73e8;fontSize=11;" value="&lt;b&gt;POSTE&lt;/b&gt;&lt;hr&gt;&lt;u&gt;code_poste&lt;/u&gt;&lt;br&gt;libelle&lt;br&gt;description&lt;br&gt;actif&lt;br&gt;date_creation" vertex="1">
           <mxGeometry height="130" width="220" x="360" y="40" as="geometry" />
         </mxCell>
-        <mxCell id="8H4OFWeL4i45_2TZlau7-5" parent="1" style="shape=rectangle;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fillColor=#e8f0fe;strokeColor=#1a73e8;fontSize=11;" value="&lt;b&gt;CONVERSATION&lt;/b&gt;&lt;hr&gt;&lt;u&gt;reference_conversation&lt;/u&gt;&lt;br&gt;titre&lt;br&gt;type (DIRECT/GROUPE/DIFFUSION)&lt;br&gt;date_creation" vertex="1">
+        <mxCell id="8H4OFWeL4i45_2TZlau7-5" parent="1" style="shape=rectangle;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fillColor=#e8f0fe;strokeColor=#1a73e8;fontSize=11;" value="&lt;b&gt;CONVERSATION&lt;/b&gt;&lt;hr&gt;&lt;u&gt;reference_conversation&lt;/u&gt;&lt;br&gt;titre&lt;br&gt;type&amp;nbsp;&lt;br&gt;date_creation" vertex="1">
           <mxGeometry height="130" width="220" x="662" y="585" as="geometry" />
         </mxCell>
         <mxCell id="8H4OFWeL4i45_2TZlau7-6" parent="1" style="shape=rectangle;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fillColor=#e8f0fe;strokeColor=#1a73e8;fontSize=11;" value="&lt;b&gt;MESSAGE&lt;/b&gt;&lt;hr&gt;&lt;u&gt;reference_message&lt;/u&gt;&lt;br&gt;contenu&lt;br&gt;date_envoi&lt;br&gt;date_modification&lt;br&gt;est_supprime" vertex="1">

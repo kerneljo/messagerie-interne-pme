@@ -187,6 +187,28 @@ export default function Discussion({ conversation, onLu, onRetour }) {
   const position = resultats.length > 0 ? Math.min(decalage, resultats.length - 1) : 0
   const courant = resultats.length > 0 ? resultats[resultats.length - 1 - position] : null
 
+  // ✅ NOUVEAU : Mappage propre des membres pour la saisie intelligente
+  const membresMention = useMemo(() => {
+    const source = conversation.participants ?? []
+    return source.map((p) => {
+      // On crée un pseudo propre sans espace pour l'insertion
+      const pseudo = p.prenom
+        ? `${p.prenom}${p.nom ? '_' + p.nom : ''}`.replace(/\s+/g, '')
+        : (p.matricule ?? '')
+
+      return {
+        id: p.matricule ?? p.id,
+        // Nom complet affiché en gras
+        nom: p.prenom ? `${p.prenom}${p.nom ? ' ' + p.nom : ''}` : (p.nom ?? p.matricule ?? ''),
+        // On ne met rien dans handle pour ne pas afficher l'ID/matricule
+        handle: null,
+        // Ce qui sera inséré au clic (ex: @Bob_Rasoa)
+        mention: pseudo,
+        avatar: p.photo_url ?? null,
+      }
+    })
+  }, [conversation.participants])
+
   useEffect(() => {
     if (courant === null) return
     const zoneEl = zone.current
@@ -354,15 +376,17 @@ export default function Discussion({ conversation, onLu, onRetour }) {
     }
   }
 
-  async function supprimer(m) {
+  async function demanderSuppression(m) {
     try {
-      setMessages((actuels) => actuels.filter((x) => x.reference_message !== m.reference_message))
       await api.delete(`/api/messages/${m.reference_message}`)
-      await charger()
     } catch (e) {
       setErreur(messageErreur(e))
       await charger()
     }
+  }
+
+  function retirerMessage(m) {
+    setMessages((actuels) => actuels.filter((x) => x.reference_message !== m.reference_message))
   }
 
   function modifier(m) {
@@ -576,7 +600,7 @@ export default function Discussion({ conversation, onLu, onRetour }) {
               : 'text-slate-600 hover:bg-slate-900/5 hover:text-slate-900 dark:hover:bg-white/5'
           }`}
         >
-          <Search className="size-[18px]" aria-hidden="true" />
+          <Search className="size-4.5" aria-hidden="true" />
         </button>
 
         <NotificationsMenu />
@@ -725,7 +749,8 @@ export default function Discussion({ conversation, onLu, onRetour }) {
                                 requestAnimationFrame(() => textareaRef.current?.focus())
                               }}
                               onModifier={modifier}
-                              onSupprimer={supprimer}
+                              onSupprimer={retirerMessage}
+                              onDemanderSuppression={demanderSuppression}
                               onReagir={reagir}
                               onOuvrirEmoji={ouvrirPickerEmoji}
                             />
@@ -780,7 +805,7 @@ export default function Discussion({ conversation, onLu, onRetour }) {
             >
               <ChevronDown className="size-5" aria-hidden="true" />
               {nouveaux > 0 && (
-                <span className="absolute -right-1 -top-1 flex min-w-[20px] items-center justify-center rounded-full bg-action-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white shadow-sm">
+                <span className="absolute -right-1 -top-1 flex min-w-5 items-center justify-center rounded-full bg-action-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white shadow-sm">
                   {nouveaux > 99 ? '99+' : nouveaux}
                 </span>
               )}
@@ -790,7 +815,7 @@ export default function Discussion({ conversation, onLu, onRetour }) {
       </div>
 
       {pickerPour && createPortal(
-        <div className="fixed inset-0 z-[100]" onClick={() => setPickerPour(null)}>
+        <div className="fixed inset-0 z-100" onClick={() => setPickerPour(null)}>
           <div
             className="absolute"
             style={{ top: pickerCoords.top, left: pickerCoords.left }}
@@ -844,6 +869,7 @@ export default function Discussion({ conversation, onLu, onRetour }) {
               onErreur={setErreur}
               onFrappe={signalerFrappe}
               envoi={envoi}
+              membres={membresMention} // ✅ Ajout de la prop membres
               placeholder={edition ? 'Modifiez votre message…' : 'Écrivez un message…'}
             />
           </div>

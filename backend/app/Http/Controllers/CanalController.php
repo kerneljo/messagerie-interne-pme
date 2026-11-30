@@ -172,7 +172,7 @@ class CanalController extends Controller
         $u = $request->user();
 
         // Vérifier que l'utilisateur est bien membre
-        $participant = $conversation->participants()->where('matricule', $u->matricule)->first();
+        $participant = $conversation->participants()->where('participant.matricule', $u->matricule)->first();
         if (!$participant) {
             return response()->json(['message' => 'Vous n\'êtes pas membre de ce canal.'], 404);
         }
@@ -211,7 +211,7 @@ class CanalController extends Controller
 
         // Seul un admin peut nommer un admin
         $estAdmin = $conversation->participants()
-            ->where('matricule', $u->matricule)
+            ->where('participant.matricule', $u->matricule)
             ->wherePivot('role', 'ADMIN')
             ->exists();
 
@@ -251,7 +251,7 @@ class CanalController extends Controller
         $u = $request->user();
 
         $estAdmin = $conversation->participants()
-            ->where('matricule', $u->matricule)
+            ->where('participant.matricule', $u->matricule)
             ->wherePivot('role', 'ADMIN')
             ->exists();
 

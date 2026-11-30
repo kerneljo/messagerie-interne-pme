@@ -11,7 +11,9 @@ return new class extends Migration
         Schema::create('participant', function (Blueprint $table) {
             $table->foreignId('reference_conversation')->constrained('conversation', 'reference_conversation')->cascadeOnDelete();
             $table->foreignId('matricule')->constrained('utilisateur', 'matricule')->cascadeOnDelete();
+            $table->string('role', 20)->default('MEMBRE');
             $table->timestamp('date_ajout')->useCurrent();
+
             $table->primary(['reference_conversation', 'matricule']);
         });
     }

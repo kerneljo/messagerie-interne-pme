@@ -8,7 +8,6 @@ import {
   FolderOpen,
   Hash,
   LayoutDashboard,
-  LogOut,
   MessageCircle,
   Shapes,
   ShieldCheck,
@@ -19,9 +18,9 @@ import { useAuth } from '../AuthContext'
 import { useMessagerie } from '../MessagerieContext'
 import useFavoris from '../hooks/useFavoris'
 import { salleDe } from '../salle'
-import { Avatar } from './ui'
 import ConfirmationModal from './ConfirmationModal'
 import NavigationMobile from './NavigationMobile'
+import MenuCompte from './MenuCompte'
 
 const LOGO = '/assets/fulmar-logo.png'
 const NB_ESPACES = 5
@@ -122,7 +121,7 @@ function InfoBulle({ texte, actif, children, className = 'block' }) {
           <div
             role="tooltip"
             style={{ top: pos.top, left: pos.left }}
-            className="pointer-events-none fixed z-[60] -translate-y-1/2 whitespace-nowrap rounded-lg bg-nav-800 px-3 py-1.5 text-xs font-medium text-white shadow-lg ring-1 ring-white/10"
+            className="pointer-events-none fixed z-60 -translate-y-1/2 whitespace-nowrap rounded-lg bg-nav-800 px-3 py-1.5 text-xs font-medium text-white shadow-lg ring-1 ring-white/10"
           >
             {texte}
           </div>,
@@ -418,70 +417,14 @@ export default function Sidebar({ replie: repliePrefere, onBasculerRepli }) {
           />
         </nav>
 
-        {/* ===== Profil + déconnexion ===== */}
+        {/* ===== Menu du compte : profil, paramètres, déconnexion ===== */}
         {utilisateur && (
           <div className="border-t border-white/10 px-3 pb-6 pt-3">
-            {replie ? (
-              <div className="flex flex-col items-center gap-2">
-                <InfoBulle texte="Mon compte" actif={replie}>
-                  <NavLink
-                    to="/profil"
-                    aria-label="Mon compte"
-                    className={`block rounded-full ${ANNEAU_FOCUS}`}
-                  >
-                    <Avatar
-                      prenom={utilisateur.prenom}
-                      nom={utilisateur.nom}
-                      taille="sm"
-                      photoUrl={utilisateur.photo_url}
-                    />
-                  </NavLink>
-                </InfoBulle>
-                <InfoBulle texte="Se déconnecter" actif={replie}>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmationOuverte(true)}
-                    className={`rounded-lg p-2 text-white/60 transition-colors hover:bg-red-500/10 hover:text-red-400 ${ANNEAU_FOCUS}`}
-                    aria-label="Se déconnecter"
-                  >
-                    <LogOut className="size-5" />
-                  </button>
-                </InfoBulle>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1">
-                <NavLink
-                  to="/profil"
-                  className={({ isActive }) =>
-                    `flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2 transition-colors ${ANNEAU_FOCUS} ${
-                      isActive ? 'bg-white/10' : 'hover:bg-white/5'
-                    }`
-                  }
-                >
-                  <Avatar
-                    prenom={utilisateur.prenom}
-                    nom={utilisateur.nom}
-                    taille="sm"
-                    photoUrl={utilisateur.photo_url}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-white">
-                      {utilisateur.prenom} {utilisateur.nom}
-                    </p>
-                    <p className="truncate text-xs text-white/60">{utilisateur.role?.libelle}</p>
-                  </div>
-                </NavLink>
-                <button
-                  type="button"
-                  onClick={() => setConfirmationOuverte(true)}
-                  className={`shrink-0 rounded-lg p-2.5 text-white/60 transition-colors hover:bg-red-500/10 hover:text-red-400 ${ANNEAU_FOCUS}`}
-                  aria-label="Se déconnecter"
-                  title="Se déconnecter"
-                >
-                  <LogOut className="size-5" />
-                </button>
-              </div>
-            )}
+            <MenuCompte
+              utilisateur={utilisateur}
+              replie={replie}
+              onDeconnexion={() => setConfirmationOuverte(true)}
+            />
           </div>
         )}
       </aside>

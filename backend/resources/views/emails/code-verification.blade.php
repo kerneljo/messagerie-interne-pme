@@ -52,11 +52,16 @@
                                 @endif
                             </p>
 
-                            <p class="texte" style="margin:0 0 16px; font-family:Arial, Helvetica, sans-serif; font-size:15px; line-height:1.6; color:#1e293b;">
-                                Vous avez demandé la création d’un compte sur la messagerie interne de votre
-                                entreprise. Pour confirmer votre adresse e-mail, veuillez saisir le code
-                                ci-dessous dans l’application.
-                            </p>
+                            {{-- BLOC CONDITIONNEL : Message différent selon le contexte --}}
+                            @if (isset($contexte) && $contexte === 'changement_mdp')
+                                <p class="texte" style="margin:0 0 16px; font-family:Arial, Helvetica, sans-serif; font-size:15px; line-height:1.6; color:#1e293b;">
+                                    Vous avez demandé à <strong>changer le mot de passe</strong> de votre compte sur la messagerie interne de votre entreprise. Pour confirmer cette action, veuillez saisir le code ci-dessous dans l’application.
+                                </p>
+                            @else
+                                <p class="texte" style="margin:0 0 16px; font-family:Arial, Helvetica, sans-serif; font-size:15px; line-height:1.6; color:#1e293b;">
+                                    Vous avez demandé la création d’un compte sur la messagerie interne de votre entreprise. Pour confirmer votre adresse e-mail, veuillez saisir le code ci-dessous dans l’application.
+                                </p>
+                            @endif
 
                             <p class="texte" style="margin:0 0 8px; font-family:Arial, Helvetica, sans-serif; font-size:15px; line-height:1.6; color:#1e293b;">
                                 Votre code de vérification est le suivant :
@@ -81,8 +86,11 @@
                             </p>
 
                             <p class="texte" style="margin:0 0 24px; font-family:Arial, Helvetica, sans-serif; font-size:14px; line-height:1.6; color:#1e293b;">
-                                Si vous n’êtes pas à l’origine de cette demande, vous pouvez ignorer ce message :
-                                aucun compte ne sera activé sans ce code.
+                                @if (isset($contexte) && $contexte === 'changement_mdp')
+                                    Si vous n’êtes pas à l’origine de cette demande, ignorez ce message : votre mot de passe actuel restera inchangé.
+                                @else
+                                    Si vous n’êtes pas à l’origine de cette demande, vous pouvez ignorer ce message : aucun compte ne sera activé sans ce code.
+                                @endif
                             </p>
 
                             <p class="texte" style="margin:0; font-family:Arial, Helvetica, sans-serif; font-size:14px; line-height:1.6; color:#1e293b;">

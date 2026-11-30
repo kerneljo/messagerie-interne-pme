@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { ArrowLeft, Hash, Loader2 } from 'lucide-react'
 import api from '../api'
+import { useMessagerie } from '../MessagerieContext'
 
 export default function NouveauCanal() {
   const navigate = useNavigate()
+  const { recharger } = useMessagerie()
   const [titre, setTitre] = useState('')
   const [description, setDescription] = useState('')
   const [emoji, setEmoji] = useState('#')
@@ -23,6 +25,7 @@ export default function NouveauCanal() {
         emoji_canal: emoji || '#',
         est_canal_public: estPublic,
       })
+      await recharger()
       navigate(`/conversations/${data.reference_conversation}`)
     } catch (err) {
       setErreur(err.response?.data?.message || 'Impossible de créer le canal.')
@@ -48,7 +51,6 @@ export default function NouveauCanal() {
         </p>
 
         <form onSubmit={soumettre} className="mt-6 space-y-4">
-          {/* Emoji */}
           <div>
             <label className="mb-2 block text-sm font-semibold text-slate-700">
               Emoji
@@ -71,7 +73,6 @@ export default function NouveauCanal() {
             </div>
           </div>
 
-          {/* Titre */}
           <div>
             <label className="mb-2 block text-sm font-semibold text-slate-700">
               Nom du canal *
@@ -87,7 +88,6 @@ export default function NouveauCanal() {
             />
           </div>
 
-          {/* Description */}
           <div>
             <label className="mb-2 block text-sm font-semibold text-slate-700">
               Description
@@ -102,7 +102,6 @@ export default function NouveauCanal() {
             />
           </div>
 
-          {/* Public / privé */}
           <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 dark:border-slate-300">
             <input
               type="checkbox"

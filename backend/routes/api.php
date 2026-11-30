@@ -9,6 +9,7 @@ use App\Http\Controllers\ConversationController;
 use App\Http\Controllers\FichierController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\ParametreController;
 use App\Http\Controllers\ProfilController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\UtilisateurController;
@@ -46,10 +47,21 @@ Route::middleware(['auth:sanctum', CompteActif::class])->group(function () {
 
     // --- Profil ---
     Route::get('/utilisateurs/{utilisateur}/profil', [UtilisateurController::class, 'show']);
+    Route::get('/utilisateurs/{matricule}/conversations-communes', [\App\Http\Controllers\ConversationsCommunesController::class, 'index']);
     Route::get('/profil', [ProfilController::class, 'show']);
-    Route::put('/profil/mot-de-passe', [ProfilController::class, 'changerMotDePasse']);
     Route::post('/profil/photo', [ProfilController::class, 'uploadPhoto']);
     Route::delete('/profil/photo', [ProfilController::class, 'supprimerPhoto']);
+
+    // ══════════════════════════════════════════════════════════════════
+    // PARAMÈTRES (Sécurité, Mot de passe, OTP)
+    // ══════════════════════════════════════════════════════════════════
+    Route::prefix('parametres')->group(function () {
+        Route::prefix('mot-de-passe')->group(function () {
+            Route::post('/verifier-actuel', [ParametreController::class, 'verifierMotDePasseActuel']);
+            Route::post('/demander-otp', [ParametreController::class, 'demanderOtp']);
+            Route::post('/valider-otp', [ParametreController::class, 'validerOtp']);
+        });
+    });
 
     // --- Appareils connectés (Sessions Sanctum) ---
     Route::get('/profil/sessions', [SessionController::class, 'index']);

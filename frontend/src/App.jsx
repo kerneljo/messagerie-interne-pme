@@ -8,15 +8,16 @@ import Register from './pages/Register'
 import Dashboard from './pages/Dashboard'
 import Conversations from './pages/Conversations'
 import Profil from './pages/Profil'
+import Parametres from './pages/Parametres'
 import ProfilUtilisateur from './pages/ProfilUtilisateur'
 import Annuaire from './pages/Annuaire'
 import Notifications from './pages/Notifications'
 import Documents from './pages/Documents'
 import Canaux from './pages/Canaux'
 import NouveauCanal from './pages/NouveauCanal'
-import Plus from './pages/Plus' // ✅ AJOUT 1 : la nouvelle page
-
 import NouveauGroupe from './pages/NouveauGroupe'
+import Plus from './pages/Plus'
+
 // Admin
 import AdminLayout from './pages/admin/Layout'
 import AdminVueEnsemble from './pages/admin/VueEnsemble'
@@ -60,8 +61,9 @@ export default function App() {
               <Route path="notifications" element={<Notifications />} />
               <Route path="documents" element={<Documents />} />
               <Route path="profil" element={<Profil />} />
+              <Route path="parametres/:section?" element={<Parametres />} />
               <Route path="utilisateurs/:matricule" element={<ProfilUtilisateur />} />
-              <Route path="plus" element={<Plus />} /> {/* ✅ AJOUT 2 : la route */}
+              <Route path="plus" element={<Plus />} />
 
               {/* Administration — layout + sous-routes */}
               <Route

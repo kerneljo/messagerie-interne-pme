@@ -19,3 +19,12 @@ Broadcast::channel('conversation.{reference}', function ($user, $reference) {
         ->where('matricule', $user->matricule)
         ->exists();
 });
+
+// Canal de présence : liste des utilisateurs actuellement connectés à l'application
+Broadcast::channel('en-ligne', function ($user) {
+    return [
+        'matricule' => $user->matricule,
+        'prenom'    => $user->prenom,
+        'nom'       => $user->nom,
+    ];
+});

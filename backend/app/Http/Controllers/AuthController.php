@@ -85,7 +85,7 @@ class AuthController extends Controller
             'prenom'            => $donnees['prenom'],
             'email'             => $donnees['email'],
             'code_poste'        => $donnees['code_poste'],
-            'mot_de_passe_hash' => $donnees['password'],
+            'mot_de_passe' => $donnees['password'],
             'code_service'      => $service->code_service,
             'code_role'         => $role->code_role,
             'statut_compte'     => 'en_attente',

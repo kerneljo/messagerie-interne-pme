@@ -12,6 +12,7 @@ return new class extends Migration
             $table->foreignId('reference_message')->constrained('message', 'reference_message')->cascadeOnDelete();
             $table->foreignId('matricule')->constrained('utilisateur', 'matricule')->cascadeOnDelete();
             $table->timestamp('date_lecture')->useCurrent();
+
             $table->primary(['reference_message', 'matricule']);
         });
     }

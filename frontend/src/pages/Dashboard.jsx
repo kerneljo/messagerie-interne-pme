@@ -1,9 +1,9 @@
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  Activity, ArrowRight, ArrowUpRight, Building2, CheckCircle2, ClipboardCheck, Clock,
-  FolderOpen, Inbox, Lightbulb, LogIn, MessagesSquare, Minus, Paperclip, SendHorizontal,
-  ShieldAlert, TrendingDown, TrendingUp, UserCheck, UserX,
+  Activity, ArrowRight, ArrowUpRight, Building2, CheckCircle2, FolderOpen, Inbox,
+  Lightbulb, LogIn, MessagesSquare, Minus, Paperclip, SendHorizontal, ShieldAlert,
+  TrendingDown, TrendingUp, UserCheck, UserX,
 } from 'lucide-react'
 import api from '../api'
 import { useAuth } from '../AuthContext'
@@ -16,27 +16,24 @@ import { Avatar } from '../components/ui'
    non redéfinis dans [data-theme="dark"] de index.css.
    bleu / violet / gris suivent déjà les variables du thème. */
 const PASTEL = {
-  bleu: { fond: 'bg-blue-50', pastille: 'bg-blue-500', texte: 'text-blue-700', trait: 'text-blue-500' },
+  bleu: { fond: 'bg-blue-50', texte: 'text-blue-700', trait: 'text-blue-500' },
   vert: {
     fond: 'bg-emerald-50 dark:bg-emerald-500/15',
-    pastille: 'bg-emerald-500',
     texte: 'text-emerald-700 dark:text-emerald-300',
     trait: 'text-emerald-500',
   },
   orange: {
     fond: 'bg-amber-50 dark:bg-amber-500/15',
-    pastille: 'bg-amber-500',
     texte: 'text-amber-700 dark:text-amber-300',
     trait: 'text-amber-500',
   },
-  violet: { fond: 'bg-violet-50', pastille: 'bg-violet-500', texte: 'text-violet-700', trait: 'text-violet-500' },
+  violet: { fond: 'bg-violet-50', texte: 'text-violet-700', trait: 'text-violet-500' },
   rouge: {
     fond: 'bg-red-50 dark:bg-red-500/15',
-    pastille: 'bg-red-500',
     texte: 'text-red-700 dark:text-red-300',
     trait: 'text-red-500',
   },
-  gris: { fond: 'bg-slate-100', pastille: 'bg-slate-300', texte: 'text-slate-500', trait: 'text-slate-300' },
+  gris: { fond: 'bg-slate-100', texte: 'text-slate-500', trait: 'text-slate-300' },
 }
 
 const OMBRE = 'shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_28px_-14px_rgba(15,23,42,0.12)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.3),0_10px_28px_-14px_rgba(0,0,0,0.5)]'
@@ -359,52 +356,6 @@ function CarteALire({ conversations, utilisateur }) {
   )
 }
 
-function CarteActions({ actions }) {
-  return (
-    <section className={`flex h-full flex-col overflow-hidden ${CARTE}`} aria-label="Actions à traiter">
-      <EnTete titre="À traiter" to="/a-traiter" badge={actions.length} icone={ClipboardCheck} teinte="orange" />
-      {actions.length === 0 ? (
-        <EtatVide titre="Rien en attente." texte="Aucune action ne vous est demandée." />
-      ) : (
-        <ul className="flex-1 divide-y divide-slate-100 overflow-y-auto">
-          {actions.slice(0, 3).map((a, i) => {
-            const titre = lire(a, 'titre', 'objet', 'contenu', 'texte') ?? lire(a.message, 'contenu', 'texte') ?? 'Action à traiter'
-            const echeance = lire(a, 'echeance', 'date_limite', 'date_echeance')
-            const enRetard = Boolean(a.en_retard)
-            return (
-              <li key={lire(a, 'id', 'reference_message', 'reference') ?? i}>
-                <Link to="/a-traiter" className="flex items-center gap-3 px-5 py-2 transition-colors hover:bg-slate-50">
-                  <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${
-                    enRetard
-                      ? 'bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-300'
-                      : 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300'
-                  }`}>
-                    <ClipboardCheck className="size-4" aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-slate-800">{titre}</span>
-                    {echeance && (
-                      <span className="flex items-center gap-1 text-xs text-slate-500">
-                        <Clock className="size-3" aria-hidden="true" />
-                        Avant le {dateCourte(echeance)}
-                      </span>
-                    )}
-                  </span>
-                  {enRetard && (
-                    <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700 dark:bg-red-500/20 dark:text-red-300">
-                      En retard
-                    </span>
-                  )}
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </section>
-  )
-}
-
 function Raccourci({ touches, texte }) {
   return (
     <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3.5 py-3">
@@ -495,7 +446,7 @@ export default function Dashboard() {
   const { conversationsNonLues } = useMessagerie()
   const [donnees, setDonnees] = useState(null)
   const [erreur, setErreur] = useState('')
-  const [extra, setExtra] = useState({ actions: [], enAttente: 0, documents: [], derniereConnexion: null })
+  const [documents, setDocuments] = useState([])
 
   const charger = useCallback(async () => {
     try {
@@ -508,37 +459,22 @@ export default function Dashboard() {
     }
   }, [])
 
-  const chargerExtra = useCallback(async () => {
-    const [actions, documents, profil] = await Promise.allSettled([
-      api.get('/api/actions'),
-      api.get('/api/documents'),
-      api.get('/api/profil'),
-    ])
-    setExtra((prec) => {
-      const suivant = { ...prec }
-      if (actions.status === 'fulfilled') {
-        const liste = enListe(actions.value.data, 'actions')
-        suivant.actions = liste
-        suivant.enAttente = actions.value.data?.en_attente ?? liste.length
-      }
-      if (documents.status === 'fulfilled') {
-        suivant.documents = enListe(documents.value.data, 'documents')
-      }
-      if (profil.status === 'fulfilled') {
-        const p = profil.value.data?.data ?? profil.value.data
-        suivant.derniereConnexion = lire(p, 'derniere_connexion', 'last_login_at', 'derniere_connexion_at')
-      }
-      return suivant
-    })
+  /* Les pièces jointes sont secondaires : en cas d'échec, la carte reste simplement vide */
+  const chargerDocuments = useCallback(async () => {
+    try {
+      const { data } = await api.get('/api/documents')
+      setDocuments(enListe(data, 'documents'))
+    } catch {
+      /* ignoré */
+    }
   }, [])
 
   usePolling(charger, 120000)
-  usePolling(chargerExtra, 120000)
+  usePolling(chargerDocuments, 120000)
 
   const estAdmin = Boolean(donnees?.admin)
   const activite = donnees?.activite ?? []
   const aDeLActivite = activite.some((j) => j.envoyes > 0 || j.recus > 0)
-  const enRetard = extra.actions.some((a) => a.en_retard)
 
   const dernier = activite[activite.length - 1]
   const veille = activite[activite.length - 2]
@@ -562,13 +498,12 @@ export default function Dashboard() {
   /* Cartes secondaires : hauteur fixe, moins prioritaires que le graphique */
   const blocCartes = (
     <div
-      className={`grid shrink-0 items-stretch gap-4 lg:grid-cols-3 lg:grid-rows-[minmax(0,1fr)] ${
+      className={`grid shrink-0 items-stretch gap-4 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] ${
         aDeLActivite ? 'lg:h-[13.5rem]' : 'lg:min-h-[13.5rem] lg:flex-1'
       }`}
     >
       <CarteALire conversations={conversationsNonLues} utilisateur={utilisateur} />
-      <CarteActions actions={extra.actions} />
-      <CartePiecesJointes piecesJointes={extra.documents} />
+      <CartePiecesJointes piecesJointes={documents} />
     </div>
   )
 
@@ -582,11 +517,11 @@ export default function Dashboard() {
 
       {!donnees && !erreur && (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {[0, 1, 2, 3].map((i) => <Squelette key={i} className="h-28" />)}
+          <div className="grid gap-4 sm:grid-cols-3">
+            {[0, 1, 2].map((i) => <Squelette key={i} className="h-28" />)}
           </div>
-          <div className="grid gap-4 lg:grid-cols-3">
-            {[0, 1, 2].map((i) => <Squelette key={i} className="h-56" />)}
+          <div className="grid gap-4 lg:grid-cols-2">
+            {[0, 1].map((i) => <Squelette key={i} className="h-56" />)}
           </div>
         </>
       )}
@@ -594,16 +529,7 @@ export default function Dashboard() {
       {donnees && (
         <>
           {/* 1. Indicateurs */}
-          <div className="grid shrink-0 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Tuile
-              titre="Actions à traiter"
-              valeur={extra.enAttente}
-              sous={enRetard ? 'Au moins une est en retard' : extra.enAttente > 0 ? 'En attente de votre part' : 'Rien en attente'}
-              icone={ClipboardCheck}
-              teinte={enRetard ? 'rouge' : 'orange'}
-              actif={extra.enAttente > 0}
-              to="/a-traiter"
-            />
+          <div className="grid shrink-0 gap-4 sm:grid-cols-3">
             <Tuile
               titre="Envoyés aujourd'hui"
               valeur={envoyesAujourdhui}
@@ -657,7 +583,7 @@ export default function Dashboard() {
           {/* 3. Activité (priorité) */}
           {blocActivite}
 
-          {/* 4. À lire / À traiter / Pièces jointes */}
+          {/* 4. À lire / Pièces jointes */}
           {blocCartes}
         </>
       )}

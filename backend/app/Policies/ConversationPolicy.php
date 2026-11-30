@@ -61,7 +61,7 @@ class ConversationPolicy
     private function estAdmin(Utilisateur $u, Conversation $c): bool
     {
         return $c->participants()
-            ->where('matricule', $u->matricule)
+            ->where('participant.matricule', $u->matricule)
             ->where('role', 'ADMIN') // ⚠️ Majuscule selon ta BDD
             ->exists();
     }

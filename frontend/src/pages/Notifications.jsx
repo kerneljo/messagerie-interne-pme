@@ -321,7 +321,7 @@ export default function Notifications() {
               <Loader2 className="size-5 animate-spin text-blue-600" aria-hidden="true" /> Chargement des notifications…
             </div>
           ) : filtrees.length === 0 ? (
-            <div className="flex min-h-[400px] flex-col items-center justify-center px-6 text-center">
+            <div className="flex min-h-100 flex-col items-center justify-center px-6 text-center">
               <div className="flex size-16 items-center justify-center rounded-full bg-slate-200 text-slate-500">
                 <Bell className="size-8" aria-hidden="true" />
               </div>

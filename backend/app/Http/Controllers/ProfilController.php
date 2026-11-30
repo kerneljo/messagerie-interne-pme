@@ -124,14 +124,14 @@ class ProfilController extends Controller
 
         $u = $request->user();
 
-        if (! Hash::check($data['mot_de_passe_actuel'], $u->mot_de_passe_hash)) {
+        if (! Hash::check($data['mot_de_passe_actuel'], $u->mot_de_passe)) {
             return response()->json([
                 'message' => 'Le mot de passe actuel est incorrect.',
                 'errors' => ['mot_de_passe_actuel' => ['Le mot de passe actuel est incorrect.']],
             ], 422);
         }
 
-        if (Hash::check($data['nouveau_mot_de_passe'], $u->mot_de_passe_hash)) {
+        if (Hash::check($data['nouveau_mot_de_passe'], $u->mot_de_passe)) {
             return response()->json([
                 'message' => 'Le nouveau mot de passe doit être différent de l’ancien.',
                 'errors' => ['nouveau_mot_de_passe' => ['Le nouveau mot de passe doit être différent de l’ancien.']],
@@ -140,7 +140,7 @@ class ProfilController extends Controller
 
         // ✅ Hash::make obligatoire : sans lui, le mot de passe était stocké EN CLAIR
         // (sauf si un cast 'hashed' existe sur le modèle — voir note plus bas)
-        $u->mot_de_passe_hash = Hash::make($data['nouveau_mot_de_passe']);
+        $u->mot_de_passe = Hash::make($data['nouveau_mot_de_passe']);
         $u->save();
 
         // Nouvel identifiant de session : une session volée avant le changement n'a plus de valeur

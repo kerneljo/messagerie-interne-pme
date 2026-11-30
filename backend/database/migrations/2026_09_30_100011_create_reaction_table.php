@@ -11,21 +11,10 @@ return new class extends Migration
         Schema::create('reaction', function (Blueprint $table) {
             $table->id('reference_reaction');
             $table->string('emoji', 10);
-            $table->unsignedBigInteger('reference_message');
-            $table->unsignedBigInteger('matricule');
+            $table->foreignId('reference_message')->constrained('message', 'reference_message')->cascadeOnDelete();
+            $table->foreignId('matricule')->constrained('utilisateur', 'matricule')->cascadeOnDelete();
             $table->timestamp('date_reaction')->useCurrent();
 
-            // Contraintes
-            $table->foreign('reference_message')
-                ->references('reference_message')
-                ->on('message')
-                ->onDelete('cascade');
-            $table->foreign('matricule')
-                ->references('matricule')
-                ->on('utilisateur')
-                ->onDelete('cascade');
-
-            // Un utilisateur ne peut réagir qu'une fois avec un emoji donné sur un message
             $table->unique(['reference_message', 'matricule', 'emoji']);
         });
     }

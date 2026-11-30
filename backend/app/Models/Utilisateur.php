@@ -17,11 +17,11 @@ class Utilisateur extends Authenticatable
     public $timestamps = false;
 
     protected $fillable = [
-        'nom', 'prenom', 'email', 'photo_profil', 'mot_de_passe_hash', 'code_poste',
+        'nom', 'prenom', 'email', 'photo_profil', 'mot_de_passe', 'code_poste',
         'statut_compte', 'derniere_connexion', 'code_service', 'code_role',
     ];
 
-    protected $hidden = ['mot_de_passe_hash'];
+    protected $hidden = ['mot_de_passe'];
 
     protected $appends = ['photo_url'];
 
@@ -35,14 +35,14 @@ class Utilisateur extends Authenticatable
     protected function casts(): array
     {
         return [
-            'mot_de_passe_hash' => 'hashed',
+            'mot_de_passe' => 'hashed',
             'derniere_connexion' => 'datetime',
             'date_creation' => 'datetime',
         ];
     }
 
-    public function getAuthPassword(): string { return $this->mot_de_passe_hash; }
-    public function getAuthPasswordName(): string { return 'mot_de_passe_hash'; }
+    public function getAuthPassword(): string { return $this->mot_de_passe; }
+    public function getAuthPasswordName(): string { return 'mot_de_passe'; }
     public function getRememberTokenName(): string { return ''; }
 
     public function estAdministrateur(): bool

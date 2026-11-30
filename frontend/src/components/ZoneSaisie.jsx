@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { FileText, Image as IconeImage, Paperclip, SendHorizontal, Smile, X } from 'lucide-react'
@@ -12,6 +12,7 @@ export const MAX_FICHIERS = 5
 export const MAX_OCTETS = 10 * 1024 * 1024
 export const MAX_CARACTERES = 5000
 const HAUTEUR_MAX_TEXTAREA = 160
+const LIMITE_SUGGESTIONS = 4
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action-600'
 
@@ -24,6 +25,97 @@ function IconeFichier({ nom }) {
     ? <IconeImage className="size-3.5" aria-hidden="true" />
     : <FileText className="size-3.5" aria-hidden="true" />
 }
+
+/* ---------- Filtrage intelligent des mentions ---------- */
+
+function normaliserTexte(s) {
+  return (s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+}
+
+function estSousSequence(aiguille, botte) {
+  let i = 0
+  for (let j = 0; j < botte.length && i < aiguille.length; j++) {
+    if (botte[j] === aiguille[i]) i++
+  }
+  return i === aiguille.length
+}
+
+function chercherMentions(candidats, requete, limite = LIMITE_SUGGESTIONS) {
+  const q = normaliserTexte(requete).trim()
+  if (q === '') return candidats.slice(0, limite)
+
+  const scores = []
+  for (const c of candidats) {
+    const nom = normaliserTexte(c.nom)
+    const mention = normaliserTexte(c.mention || c.nom)
+
+    let score = -1
+    if (nom.startsWith(q) || mention.startsWith(q)) score = 100
+    else if (nom.includes(q) || mention.includes(q)) score = 50
+    else if (estSousSequence(q, nom) || estSousSequence(q, mention)) score = 20
+
+    if (score >= 0) scores.push({ item: c, score })
+  }
+
+  scores.sort((a, b) => b.score - a.score)
+  return scores.slice(0, limite).map((s) => s.item)
+}
+
+/* ---------- Menu de suggestions (inline) ---------- */
+
+function MenuMentions({ suggestions, indexActif, onSelectionner, onSurvol }) {
+  const refListe = useRef(null)
+
+  useEffect(() => {
+    const el = refListe.current?.children?.[indexActif]
+    el?.scrollIntoView({ block: 'nearest' })
+  }, [indexActif])
+
+  if (suggestions.length === 0) return null
+
+  return (
+    <motion.ul
+      ref={refListe}
+      role="listbox"
+      aria-label="Suggestions de mention"
+      initial={{ opacity: 0, y: -4 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -4 }}
+      transition={{ duration: 0.12 }}
+      className="absolute bottom-full left-0 z-20 mb-1 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-slate-200 bg-papier shadow-lg dark:border-slate-700"
+    >
+      {suggestions.map((s, i) => (
+        <li key={s.id ?? `${s.nom}-${i}`}>
+          <button
+            type="button"
+            role="option"
+            aria-selected={i === indexActif}
+            onMouseEnter={() => onSurvol(i)}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => onSelectionner(s)}
+            className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors ${
+              i === indexActif
+                ? 'bg-action-600/10 text-action-700 dark:text-action-500'
+                : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            {s.avatar ? (
+              <img src={s.avatar} alt="" className="size-6 shrink-0 rounded-full object-cover" />
+            ) : (
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+                {s.nom?.[0]?.toUpperCase() ?? '?'}
+              </span>
+            )}
+            <span className="truncate font-medium">{s.nom}</span>
+            {/* Le handle n'est plus affiché ici pour ne pas montrer l'ID */}
+          </button>
+        </li>
+      ))}
+    </motion.ul>
+  )
+}
+
+/* ---------- Composant principal ---------- */
 
 export default function ZoneSaisie({
   texte,
@@ -41,6 +133,7 @@ export default function ZoneSaisie({
   envoiSansContenu = false,
   libelleEnvoi = 'Envoyer',
   envoi = false,
+  membres = [],
 }) {
   const textareaRef = useRef(null)
   const boutonEmojiRef = useRef(null)
@@ -48,6 +141,7 @@ export default function ZoneSaisie({
   const [survol, setSurvol] = useState(false)
   const [pickerOuvert, setPickerOuvert] = useState(false)
   const [pickerCoords, setPickerCoords] = useState({ top: 0, left: 0 })
+  const [mention, setMention] = useState(null)
 
   // Détection tactile réactive
   const [estTactile, setEstTactile] = useState(
@@ -84,6 +178,90 @@ export default function ZoneSaisie({
       window.removeEventListener('resize', surRedimension)
     }
   }, [pickerOuvert])
+
+  /* ---------- Mentions ---------- */
+
+  const membresStables = useMemo(() => membres ?? [], [membres])
+
+  function analyserMention(valeur, curseur) {
+    if (membresStables.length === 0) return null
+    const avant = valeur.slice(0, curseur)
+    // Regex mis à jour pour supporter les accents
+    const m = avant.match(/(?:^|\s)@([\p{L}\p{N}_-]{0,30})$/u)
+    if (!m) return null
+    const debut = curseur - m[1].length - 1 // position du "@"
+    const requete = m[1]
+    const suggestions = chercherMentions(membresStables, requete, LIMITE_SUGGESTIONS)
+    return suggestions.length > 0
+      ? { debut, requete, suggestions, indexActif: 0 }
+      : null
+  }
+
+  function rafraichirMention(valeur, curseur) {
+    setMention(analyserMention(valeur, curseur))
+  }
+
+  function surChangeTexte(e) {
+    const valeur = e.target.value
+    onTexte(valeur)
+    onFrappe?.()
+    rafraichirMention(valeur, e.target.selectionStart)
+  }
+
+  function surCurseur(e) {
+    rafraichirMention(e.target.value, e.target.selectionStart)
+  }
+
+  function insererMention(s) {
+    const el = textareaRef.current
+    if (!mention || !el) return
+    // Utilise s.mention (pseudo propre) au lieu de s.handle
+    const handle = s.mention ?? s.handle ?? s.nom
+    const avant = texte.slice(0, mention.debut)
+    const apres = texte.slice(el.selectionStart ?? texte.length)
+    const insertion = `@${handle} `
+    const nouveau = avant + insertion + apres
+    if (nouveau.length > MAX_CARACTERES) return
+    onTexte(nouveau)
+    onFrappe?.()
+    setMention(null)
+    requestAnimationFrame(() => {
+      el.focus()
+      const pos = mention.debut + insertion.length
+      el.setSelectionRange(pos, pos)
+    })
+  }
+
+  function surToucheMention(e) {
+    if (!mention) return false
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      setMention({ ...mention, indexActif: (mention.indexActif + 1) % mention.suggestions.length })
+      return true
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      setMention({
+        ...mention,
+        indexActif:
+          (mention.indexActif - 1 + mention.suggestions.length) % mention.suggestions.length,
+      })
+      return true
+    }
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault()
+      insererMention(mention.suggestions[mention.indexActif])
+      return true
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      setMention(null)
+      return true
+    }
+    return false
+  }
+
+  /* ---------- Fichiers ---------- */
 
   function ajouter(liste) {
     if (liste.length === 0) return
@@ -126,7 +304,10 @@ export default function ZoneSaisie({
     }
   }
 
+  /* ---------- Clavier / envoi ---------- */
+
   function surTouche(e) {
+    if (surToucheMention(e)) return
     if (e.key !== 'Enter' || e.nativeEvent?.isComposing) return
     if (estTactile) return
     if (e.shiftKey) return
@@ -140,6 +321,8 @@ export default function ZoneSaisie({
       textareaRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     }, 250)
   }
+
+  /* ---------- Emojis ---------- */
 
   function basculerPicker() {
     if (pickerOuvert) {
@@ -210,7 +393,7 @@ export default function ZoneSaisie({
                   >
                     <span className="flex items-center gap-1.5 rounded-lg bg-slate-100 py-1 pl-2 pr-1 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                       <IconeFichier nom={f.name} />
-                      <span className="max-w-[140px] truncate font-medium sm:max-w-[220px]">{f.name}</span>
+                      <span className="max-w-35 truncate font-medium sm:max-w-55">{f.name}</span>
                       <span className="text-slate-500 dark:text-slate-400">{tailleLisible(f.size)}</span>
                       <button
                         type="button"
@@ -234,7 +417,7 @@ export default function ZoneSaisie({
             className={`flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200 ${FOCUS}`}
             title="Joindre un fichier"
           >
-            <Paperclip className="size-[18px]" aria-hidden="true" />
+            <Paperclip className="size-4.5" aria-hidden="true" />
             <span className="sr-only">Joindre un fichier</span>
             <input type="file" multiple accept={TYPES_ACCEPTES} onChange={surChoixFichiers} hidden />
           </label>
@@ -254,32 +437,46 @@ export default function ZoneSaisie({
                   : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
               }`}
             >
-              <Smile className="size-[18px]" aria-hidden="true" />
+              <Smile className="size-4.5" aria-hidden="true" />
             </button>
           )}
 
-          <textarea
-            ref={textareaRef}
-            value={texte}
-            onChange={(e) => {
-              onTexte(e.target.value)
-              onFrappe?.()
-            }}
-            onKeyDown={surTouche}
-            onPaste={surColler}
-            onFocus={surFocus}
-            placeholder={placeholder}
-            aria-label={ariaLabel}
-            readOnly={envoi}
-            rows={1}
-            maxLength={MAX_CARACTERES}
-            spellCheck={false}
-            autoCorrect="off"
-            autoCapitalize="sentences"
-            enterKeyHint={estTactile ? 'enter' : 'send'}
-            style={{ minHeight: hauteurMin, maxHeight: HAUTEUR_MAX_TEXTAREA }}
-            className="defilement-fin flex-1 resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-base leading-6 text-slate-900 caret-action-600 placeholder-slate-500 focus:outline-none sm:text-[15px] dark:text-white dark:placeholder-slate-400"
-          />
+          <div className="relative flex-1">
+            {/* Menu de suggestions de mentions */}
+            <AnimatePresence>
+              {mention && (
+                <MenuMentions
+                  suggestions={mention.suggestions}
+                  indexActif={mention.indexActif}
+                  onSelectionner={insererMention}
+                  onSurvol={(i) => setMention({ ...mention, indexActif: i })}
+                />
+              )}
+            </AnimatePresence>
+
+            <textarea
+              ref={textareaRef}
+              value={texte}
+              onChange={surChangeTexte}
+              onKeyDown={surTouche}
+              onClick={surCurseur}
+              onSelect={surCurseur}
+              onBlur={() => setMention(null)}
+              onPaste={surColler}
+              onFocus={surFocus}
+              placeholder={placeholder}
+              aria-label={ariaLabel}
+              readOnly={envoi}
+              rows={1}
+              maxLength={MAX_CARACTERES}
+              spellCheck={false}
+              autoCorrect="off"
+              autoCapitalize="sentences"
+              enterKeyHint={estTactile ? 'enter' : 'send'}
+              style={{ minHeight: hauteurMin, maxHeight: HAUTEUR_MAX_TEXTAREA }}
+              className="defilement-fin flex w-full resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-base leading-6 text-slate-900 caret-action-600 placeholder-slate-500 focus:outline-none sm:text-[15px] dark:text-white dark:placeholder-slate-400"
+            />
+          </div>
 
           {compteurVisible && (
             <span
@@ -313,7 +510,7 @@ export default function ZoneSaisie({
                   aria-label="Envoi en cours"
                 />
               ) : (
-                <SendHorizontal className="size-[18px]" aria-hidden="true" />
+                <SendHorizontal className="size-4.5" aria-hidden="true" />
               )}
             </button>
           )}
@@ -339,7 +536,7 @@ export default function ZoneSaisie({
         {!estTactile && pickerOuvert &&
           createPortal(
             <div
-              className="fixed inset-0 z-[100]"
+              className="fixed inset-0 z-100"
               data-ignorer-clic-exterieur
               onClick={() => setPickerOuvert(false)}
             >

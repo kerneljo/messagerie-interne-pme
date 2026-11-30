@@ -14,6 +14,7 @@ return new class extends Migration
             $table->text('details_action')->nullable();
             $table->timestamp('date_action')->useCurrent();
             $table->ipAddress('adresse_ip')->nullable();
+
             $table->foreignId('matricule')->constrained('utilisateur', 'matricule');
             $table->index(['matricule', 'date_action']);
         });

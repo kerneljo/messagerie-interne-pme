@@ -98,7 +98,7 @@ class UtilisateurController extends Controller
             'nom' => $data['nom'],
             'prenom' => $data['prenom'],
             'email' => $data['email'],
-            'mot_de_passe_hash' => $data['mot_de_passe'],
+            'mot_de_passe' => $data['mot_de_passe'],
             'code_poste' => $data['code_poste'] ?? null,
             'code_service' => $data['code_service'],
             'code_role' => $data['code_role'],
@@ -167,8 +167,7 @@ class UtilisateurController extends Controller
         $ancienStatut = $utilisateur->statut_compte;
         $motDePasseChange = isset($data['mot_de_passe']);
         if ($motDePasseChange) {
-            $data['mot_de_passe_hash'] = $data['mot_de_passe'];
-            unset($data['mot_de_passe']);
+
         }
 
         $utilisateur->update($data);
@@ -184,7 +183,7 @@ class UtilisateurController extends Controller
         if ($motDePasseChange) {
             Audit::log('RESET_MOT_DE_PASSE', $adminId, "utilisateur #{$utilisateur->matricule}");
         }
-        $champs = implode(', ', array_keys(Arr::except($data, ['mot_de_passe_hash', 'statut_compte'])));
+        $champs = implode(', ', array_keys(Arr::except($data, ['mot_de_passe', 'statut_compte'])));
         if ($champs !== '') {
             Audit::log('MODIF_UTILISATEUR', $adminId, "utilisateur #{$utilisateur->matricule} : {$champs}");
         }
@@ -274,10 +273,7 @@ class UtilisateurController extends Controller
                 422
             );
         }
-
         // On garde la trace du refus mais on bloque la connexion.
-        // Option A (par défaut) : passage en 'desactive'.
-        // Option B : statut dédié 'refuse' (nécessite de l'ajouter au CHECK contrainte / enum).
         $utilisateur->update(['statut_compte' => 'desactive']);
 
         Audit::log(
@@ -291,11 +287,9 @@ class UtilisateurController extends Controller
             'data' => $this->presenter($utilisateur->fresh(['service', 'role', 'poste'])),
         ]);
     }
-
     private function presenter(Utilisateur $u): array
     {
         $u->loadMissing('service', 'role', 'poste');
-
         return [
             'matricule' => $u->matricule,
             'nom' => $u->nom,

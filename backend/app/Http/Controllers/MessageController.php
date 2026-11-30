@@ -116,9 +116,7 @@ class MessageController extends Controller
             Audit::log('ENVOI_FICHIER', $u->matricule, "fichier #{$f->reference_fichier} ({$f->nom_original}) dans message #{$message->reference_message}");
         }
 
-        // ============================================================
-        // ✅ LOGIQUE DE NOTIFICATION (UNIQUEMENT L'IMPORTANT)
-        // ============================================================
+        // Notifications : mentions et messages directs
 
         // 1. Les mentions (Priorité absolue)
         if ($contenu !== '' && preg_match_all('/@([\wÀ-ÿ]+(?:\s+[\wÀ-ÿ]+)*)/', $contenu, $matches)) {
@@ -127,7 +125,11 @@ class MessageController extends Controller
                     "CONCAT(prenom, ' ', nom) = ?", [trim($nomComplet)]
                 )->first();
 
-                if ($mentionne && $mentionne->matricule !== $u->matricule) {
+                $estParticipant = $mentionne && $conversation->participants()
+                    ->where('participant.matricule', $mentionne->matricule)
+                    ->exists();
+
+                if ($estParticipant && $mentionne->matricule !== $u->matricule) {
                     $existe = Notification::where('matricule_destinataire', $mentionne->matricule)
                         ->where('reference_message', $message->reference_message)
                         ->exists();
@@ -190,10 +192,10 @@ class MessageController extends Controller
         if ($data['contenu'] !== $message->contenu) {
             DB::transaction(function () use ($message, $data) {
                 // L'ancien contenu est conservé : consultable par les participants
-                DB::table('message_version')->insert([
+                DB::table('historique_message')->insert([
                     'reference_message' => $message->reference_message,
                     'contenu' => $message->contenu,
-                    'date_version' => now(),
+                    'date_archivage' => now(),
                 ]);
 
                 $message->update(['contenu' => $data['contenu'], 'date_modification' => now()]);

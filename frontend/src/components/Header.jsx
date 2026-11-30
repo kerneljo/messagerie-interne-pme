@@ -82,7 +82,7 @@ export default function Header({ onMenu, refEmplacement, onRecherche }) {
       <div ref={refEmplacement} className="peer min-w-0 flex-1 empty:hidden" />
 
       {/* Titre */}
-      <div className="min-w-0 flex-1 peer-[:not(:empty)]:sr-only">
+      <div className="min-w-0 flex-1 peer-not-empty:sr-only">
         <h1 className="truncate text-lg font-bold leading-tight text-slate-900 dark:text-white">
           {titrePage(pathname)}
         </h1>

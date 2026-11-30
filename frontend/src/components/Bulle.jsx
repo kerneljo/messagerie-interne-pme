@@ -4,40 +4,28 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import {
   Check, CheckCheck, Copy, MoreHorizontal, Pencil, Reply, Smile, Trash2,
 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { heureSeule } from '../utils'
 import EffetPoussiere from './EffetPoussiere'
 import ApercuImages from './ApercuImages'
 import ConfirmationModal from './ConfirmationModal'
 import { Avatar } from './ui'
 
-/* Réactions rapides : un jeu sobre, adapté au contexte professionnel */
 const REACTIONS_RAPIDES = ['👍', '✅', '🙏', '👀', '👏', '💡']
 const LARGEUR_MENU = 208
 const MARGE_COTE = 24
 const MARGE_HAUT = 16
 const MARGE_BAS = 64
-// Sous cette distance du haut de l'écran (en-têtes compris), la barre d'actions s'affiche sous la bulle
 const ESPACE_MIN_AU_DESSUS = 150
 const DUREE_RETOUR_COPIE = 1600
-
-/* Message composé uniquement de 1 à 3 emojis : affiché en grand, sans bulle */
 const RE_EMOJI_SEUL = /^(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D|\p{Emoji_Modifier})*){1,3}$/u
 
-/* ============================================================
-   Palette des bulles (suit le thème de index.css)
-   Envoyé : blue-100  (clair : #dbe4ff / sombre : #1a2552)
-   Reçu   : papier    (clair : blanc   / sombre : #121827)
-   ============================================================ */
 const STYLE_BULLE_MOI = 'bg-blue-100 text-slate-900 ring-1 ring-blue-200'
 const STYLE_BULLE_AUTRE = 'bg-papier text-slate-800 ring-1 ring-slate-200'
 
-/* Anneau de focus unique pour tous les éléments interactifs */
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-[#E95420]'
-
-/* Cibles tactiles : 32 px à la souris, 40 px au doigt */
 const CIBLE = 'size-8 [@media(pointer:coarse)]:size-10'
 
-/* Couleurs de la poussière : lues dans les variables du thème au moment de l'effet */
 function lireVariable(nom, secours) {
   if (typeof document === 'undefined') return secours
   const v = getComputedStyle(document.documentElement).getPropertyValue(nom).trim()
@@ -59,26 +47,58 @@ function couleursPoussiere(moi) {
 }
 
 /* ============================================================
-   Animation d'apparition / fermeture
-   Prend toute la largeur de la colonne : c'est Bulle qui décide
-   de l'alignement (gauche pour les reçus, droite pour les envoyés).
-   Réduite à un simple fondu si l'utilisateur demande moins d'animations.
+   Composant pour parser et afficher les mentions
    ============================================================ */
+function TexteAvecMentions({ texte, moi, participants = [] }) {
+  if (!texte) return null
+
+  const regex = /@([\p{L}\p{N}_-]+)/gu
+  const morceaux = texte.split(regex)
+
+  return (
+    <>
+      {morceaux.map((morceau, i) => {
+        if (i % 2 === 1) {
+          // morceau = "Carla_Randria"
+          // On cherche le participant correspondant pour récupérer son matricule (l'ID)
+          const participant = participants.find((p) => {
+            const pseudo = p.prenom ? `${p.prenom}${p.nom ? '_' + p.nom : ''}`.replace(/\s+/g, '') : ''
+            return pseudo.toLowerCase() === morceau.toLowerCase() || p.prenom?.toLowerCase() === morceau.toLowerCase()
+          })
+
+          // Lien cliquable : si on a trouvé l'ID (matricule), on l'utilise. Sinon on met le pseudo par défaut.
+          const urlProfil = participant ? `/utilisateurs/${participant.matricule ?? participant.id}` : `/utilisateurs/${morceau}`
+
+          const couleurMention = moi
+            ? 'text-blue-700 hover:text-blue-900 hover:underline'
+            : 'text-blue-600 hover:text-blue-800 hover:underline'
+
+          return (
+            <Link
+              key={i}
+              to={urlProfil}
+              className={`font-medium transition-colors ${couleurMention}`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              @{morceau}
+            </Link>
+          )
+        }
+        return <span key={i}>{morceau}</span>
+      })}
+    </>
+  )
+}
+
 export function BulleAnimee({ children }) {
   const reduit = useReducedMotion()
-
   return (
     <motion.div
       className="w-full"
       initial={reduit ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.97 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{
-        opacity: 0,
-        height: 0,
-        marginTop: 0,
-        marginBottom: 0,
-        paddingTop: 0,
-        paddingBottom: 0,
+        opacity: 0, height: 0, marginTop: 0, marginBottom: 0, paddingTop: 0, paddingBottom: 0,
         transition: { duration: reduit ? 0.01 : 0.32, ease: [0.4, 0, 0.2, 1] },
       }}
       transition={{ duration: reduit ? 0.01 : 0.3, ease: [0.4, 0, 0.2, 1] }}
@@ -89,12 +109,8 @@ export function BulleAnimee({ children }) {
   )
 }
 
-/* ============================================================
-   Barre d'actions au survol : réactions rapides, plus d'emojis et menu « ⋯ »
-   ============================================================ */
 function BarreActions({ onReagir, onPlusEmojis, onMenu, menuOuvert, position, align, dejaReagi }) {
   const estAuDessus = position === 'above'
-
   return (
     <motion.div
       role="toolbar"
@@ -125,9 +141,7 @@ function BarreActions({ onReagir, onPlusEmojis, onMenu, menuOuvert, position, al
           </button>
         )
       })}
-
       <div className="mx-0.5 h-5 w-px bg-slate-200" aria-hidden="true" />
-
       <button
         type="button"
         onClick={onPlusEmojis}
@@ -137,7 +151,6 @@ function BarreActions({ onReagir, onPlusEmojis, onMenu, menuOuvert, position, al
       >
         <Smile className="size-4" aria-hidden="true" />
       </button>
-
       <button
         type="button"
         data-bouton-menu
@@ -156,19 +169,13 @@ function BarreActions({ onReagir, onPlusEmojis, onMenu, menuOuvert, position, al
   )
 }
 
-/* ============================================================
-   Réactions : pastilles qui chevauchent le bas de la bulle
-   ============================================================ */
 function ReactionsAffichees({ reactions, moi, onToggle }) {
   if (!reactions || reactions.length === 0) return null
-
   const visible = reactions.slice(0, 3)
   const masquees = reactions.length - visible.length
 
   return (
-    <div
-      className="relative z-10 -mt-2.5 flex flex-wrap justify-start gap-1 pb-2 pl-3"
-    >
+    <div className="relative z-10 -mt-2.5 flex flex-wrap justify-start gap-1 pb-2 pl-3">
       {visible.map((r) => (
         <button
           key={r.emoji}
@@ -196,10 +203,6 @@ function ReactionsAffichees({ reactions, moi, onToggle }) {
   )
 }
 
-/* ============================================================
-   Menu contextuel
-   Navigation au clavier : ↑ ↓ Début Fin, Échap pour fermer.
-   ============================================================ */
 function MenuMessage({ x, y, moi, peutCopier, onRepondre, onModifier, onCopier, onSupprimer, onFermer }) {
   const menuRef = useRef(null)
   const [pos, setPos] = useState({ left: x, top: y })
@@ -211,10 +214,8 @@ function MenuMessage({ x, y, moi, peutCopier, onRepondre, onModifier, onCopier, 
     const hauteur = el.offsetHeight
     const maxLeft = window.innerWidth - largeur - MARGE_COTE
     const maxTop = window.innerHeight - hauteur - MARGE_BAS
-
     let top = y
     if (y > maxTop) top = y - hauteur - 6
-
     setPos({
       left: Math.max(MARGE_COTE, Math.min(x, maxLeft)),
       top: Math.max(MARGE_HAUT, Math.min(top, maxTop)),
@@ -250,22 +251,11 @@ function MenuMessage({ x, y, moi, peutCopier, onRepondre, onModifier, onCopier, 
     const items = [...(menuRef.current?.querySelectorAll('[role="menuitem"]:not(:disabled)') ?? [])]
     if (items.length === 0) return
     const i = items.indexOf(document.activeElement)
-
-    if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      items[(i + 1) % items.length].focus()
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      items[(i - 1 + items.length) % items.length].focus()
-    } else if (e.key === 'Home') {
-      e.preventDefault()
-      items[0].focus()
-    } else if (e.key === 'End') {
-      e.preventDefault()
-      items[items.length - 1].focus()
-    } else if (e.key === 'Tab') {
-      onFermer()
-    }
+    if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus() }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus() }
+    else if (e.key === 'Home') { e.preventDefault(); items[0].focus() }
+    else if (e.key === 'End') { e.preventDefault(); items[items.length - 1].focus() }
+    else if (e.key === 'Tab') { onFermer() }
   }
 
   return createPortal(
@@ -279,14 +269,7 @@ function MenuMessage({ x, y, moi, peutCopier, onRepondre, onModifier, onCopier, 
       transition={{ duration: 0.12, ease: [0.4, 0, 0.2, 1] }}
       onContextMenu={(e) => e.preventDefault()}
       onKeyDown={surNavigation}
-      style={{
-        position: 'fixed',
-        left: pos.left,
-        top: pos.top,
-        width: LARGEUR_MENU,
-        zIndex: 150,
-        transformOrigin: 'top left',
-      }}
+      style={{ position: 'fixed', left: pos.left, top: pos.top, width: LARGEUR_MENU, zIndex: 150, transformOrigin: 'top left' }}
       className="overflow-hidden rounded-2xl border border-slate-200 bg-papier shadow-2xl shadow-black/20"
     >
       <div className="py-1">
@@ -317,21 +300,14 @@ function ItemMenu({ icone: Icone, label, onClick, danger }) {
           : 'text-slate-800 hover:bg-slate-100'
       }`}
     >
-      <Icone
-        className={`size-4 ${danger ? 'text-red-600 dark:text-red-400' : 'text-slate-600'}`}
-        aria-hidden="true"
-      />
+      <Icone className={`size-4 ${danger ? 'text-red-600 dark:text-red-400' : 'text-slate-600'}`} aria-hidden="true" />
       <span className="font-medium">{label}</span>
     </button>
   )
 }
 
-/* ============================================================
-   Heure + coches, à l'intérieur de la bulle (en bas à droite)
-   ============================================================ */
 function MetaMessage({ m, moi, statut, surFond = false }) {
   const lu = m.nb_lecteurs > 0
-
   return (
     <span
       className={`inline-flex items-center gap-1 whitespace-nowrap text-[11px] leading-none text-slate-600 ${
@@ -354,11 +330,6 @@ function MetaMessage({ m, moi, statut, surFond = false }) {
   )
 }
 
-/* ============================================================
-   Bulle d'un message
-   Reçus : alignés à gauche (avatar en groupe).
-   Envoyés : alignés à droite, bord droit commun à toutes les bulles.
-   ============================================================ */
 export default function Bulle({
   m,
   moi,
@@ -367,6 +338,7 @@ export default function Bulle({
   onRepondre,
   onModifier,
   onSupprimer,
+  onDemanderSuppression,
   onReagir,
   onOuvrirEmoji,
 }) {
@@ -416,10 +388,7 @@ export default function Bulle({
   function ouvrirMenuDepuisBouton(e) {
     if (menuOuvert) return fermerMenu()
     const rect = e.currentTarget.getBoundingClientRect()
-    setMenu({
-      x: moi ? rect.right - LARGEUR_MENU : rect.left,
-      y: rect.bottom + 6,
-    })
+    setMenu({ x: moi ? rect.right - LARGEUR_MENU : rect.left, y: rect.bottom + 6 })
   }
 
   async function copier() {
@@ -428,23 +397,17 @@ export default function Bulle({
       await navigator.clipboard.writeText(m.contenu)
       setBarreVisible(false)
       setCopie(true)
-    } catch {
-      /* presse-papiers indisponible */
-    }
+    } catch { /* presse-papiers indisponible */ }
   }
 
-  function demanderSuppression() {
-    setConfirmation(true)
-  }
+  function demanderSuppression() { setConfirmation(true) }
 
   function confirmerSuppression() {
     setConfirmation(false)
+    onDemanderSuppression?.(m)
     const el = bulleVisuelleRef.current
     const reduit = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    if (!el || reduit) {
-      onSupprimer(m)
-      return
-    }
+    if (!el || reduit) { onSupprimer(m); return }
     setBarreVisible(false)
     setRectPoussiere(el.getBoundingClientRect())
   }
@@ -463,35 +426,21 @@ export default function Bulle({
 
   const dissolution = rectPoussiere !== null
   const barreAffichee = (barreVisible || menuOuvert) && !dissolution && !copie
-
-  /* Petit coin « queue » sur le premier message d'une série */
   const coinQueue = premierDuGroupe ? (moi ? 'rounded-tr-md' : 'rounded-tl-md') : ''
 
   return (
     <div
       className={`group flex w-full items-start gap-2 ${moi ? 'justify-end' : 'justify-start'}`}
-      style={{
-        opacity: dissolution ? 0 : 1,
-        transition: 'opacity 0.18s ease-out',
-        pointerEvents: dissolution ? 'none' : undefined,
-      }}
+      style={{ opacity: dissolution ? 0 : 1, transition: 'opacity 0.18s ease-out', pointerEvents: dissolution ? 'none' : undefined }}
     >
-      {/* Avatar à gauche pour les messages reçus en groupe */}
       {!moi && conversation.type !== 'DIRECT' && (
         premierDuGroupe ? (
-          <Avatar
-            prenom={m.expediteur?.prenom}
-            nom={m.expediteur?.nom}
-            photoUrl={m.expediteur?.photo_url}
-            taille="sm"
-            className="mb-1 shrink-0"
-          />
+          <Avatar prenom={m.expediteur?.prenom} nom={m.expediteur?.nom} photoUrl={m.expediteur?.photo_url} taille="sm" className="mb-1 shrink-0" />
         ) : (
           <div className="size-8 shrink-0" aria-hidden="true" />
         )
       )}
 
-      {/* Bulle + réactions : la largeur max est calculée sur la colonne entière */}
       <div
         ref={bulleRef}
         tabIndex={0}
@@ -499,26 +448,15 @@ export default function Bulle({
         onMouseEnter={afficherBarre}
         onMouseLeave={() => setBarreVisible(false)}
         onFocus={afficherBarre}
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget)) setBarreVisible(false)
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') setBarreVisible(false)
-        }}
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setBarreVisible(false) }}
+        onKeyDown={(e) => { if (e.key === 'Escape') setBarreVisible(false) }}
       >
         <AnimatePresence>
           {barreAffichee && (
             <BarreActions
               dejaReagi={dejaReagi}
-              onReagir={(emoji) => {
-                onReagir?.(m, emoji)
-                setBarreVisible(false)
-              }}
-              onPlusEmojis={() => {
-                const rect = bulleRef.current?.getBoundingClientRect()
-                onOuvrirEmoji?.(m, rect)
-                setBarreVisible(false)
-              }}
+              onReagir={(emoji) => { onReagir?.(m, emoji); setBarreVisible(false) }}
+              onPlusEmojis={() => { const rect = bulleRef.current?.getBoundingClientRect(); onOuvrirEmoji?.(m, rect); setBarreVisible(false) }}
               onMenu={ouvrirMenuDepuisBouton}
               menuOuvert={menuOuvert}
               position={positionBarre}
@@ -535,9 +473,7 @@ export default function Bulle({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.15 }}
-              className={`absolute -top-9 z-30 flex items-center gap-1.5 rounded-full bg-slate-800 px-3 py-1.5 text-xs font-medium text-papier shadow-lg ${
-                moi ? 'right-0' : 'left-0'
-              }`}
+              className={`absolute -top-9 z-30 flex items-center gap-1.5 rounded-full bg-slate-800 px-3 py-1.5 text-xs font-medium text-papier shadow-lg ${moi ? 'right-0' : 'left-0'}`}
             >
               <Check className="size-3.5" aria-hidden="true" />
               Texte copié
@@ -546,25 +482,12 @@ export default function Bulle({
         </AnimatePresence>
 
         {emojiSeul ? (
-          <div
-            ref={bulleVisuelleRef}
-            onClick={surAppui}
-            onContextMenu={surMenuContextuel}
-            className={`flex flex-col gap-1 ${moi ? 'items-end' : 'items-start'}`}
-          >
+          <div ref={bulleVisuelleRef} onClick={surAppui} onContextMenu={surMenuContextuel} className={`flex flex-col gap-1 ${moi ? 'items-end' : 'items-start'}`}>
             <p className="text-[40px] leading-none">{contenu}</p>
             <MetaMessage m={m} moi={moi} statut={statut} surFond />
           </div>
         ) : (
-          <div
-            ref={bulleVisuelleRef}
-            onClick={surAppui}
-            onContextMenu={surMenuContextuel}
-            className={`relative rounded-2xl px-3.5 py-2 shadow-sm ${coinQueue} ${
-              moi ? STYLE_BULLE_MOI : STYLE_BULLE_AUTRE
-            }`}
-          >
-            {/* Nom de l'expéditeur : une seule ligne, uniquement en groupe */}
+          <div ref={bulleVisuelleRef} onClick={surAppui} onContextMenu={surMenuContextuel} className={`relative rounded-2xl px-3.5 py-2 shadow-sm ${coinQueue} ${moi ? STYLE_BULLE_MOI : STYLE_BULLE_AUTRE}`}>
             {!moi && premierDuGroupe && conversation.type !== 'DIRECT' && (
               <p className="mb-1 whitespace-nowrap text-[11px] font-bold text-blue-700 dark:text-blue-400">
                 {m.expediteur?.prenom} {m.expediteur?.nom}
@@ -572,11 +495,7 @@ export default function Bulle({
             )}
 
             {m.reponse_a && (
-              <div
-                className={`mb-2 rounded-lg border-l-4 border-blue-500 px-2.5 py-1.5 text-xs ${
-                  moi ? 'bg-blue-500/10' : 'bg-slate-100'
-                }`}
-              >
+              <div className={`mb-2 rounded-lg border-l-4 border-blue-500 px-2.5 py-1.5 text-xs ${moi ? 'bg-blue-500/10' : 'bg-slate-100'}`}>
                 <p className="text-xs font-semibold text-blue-700">{m.reponse_a.expediteur}</p>
                 <p className="mt-0.5 truncate text-slate-700">{m.reponse_a.apercu}</p>
               </div>
@@ -584,13 +503,10 @@ export default function Bulle({
 
             {contenu && (
               <p className="whitespace-pre-wrap text-[15px] leading-relaxed [overflow-wrap:anywhere]">
-                {m.contenu}
+                {/* ✅ On passe les participants pour retrouver l'ID de la personne mentionnée */}
+                <TexteAvecMentions texte={m.contenu} moi={moi} participants={conversation.participants} />
                 {metaDansTexte && (
-                  <span
-                    aria-hidden="true"
-                    className="inline-block h-0 align-bottom"
-                    style={{ width: largeurReservee }}
-                  />
+                  <span aria-hidden="true" className="inline-block h-0 align-bottom" style={{ width: largeurReservee }} />
                 )}
               </p>
             )}
@@ -609,11 +525,7 @@ export default function Bulle({
           </div>
         )}
 
-        <ReactionsAffichees
-          reactions={m.reactions || []}
-          moi={moi}
-          onToggle={(emoji) => onReagir?.(m, emoji)}
-        />
+        <ReactionsAffichees reactions={m.reactions || []} moi={moi} onToggle={(emoji) => onReagir?.(m, emoji)} />
       </div>
 
       <AnimatePresence>
@@ -634,11 +546,7 @@ export default function Bulle({
       </AnimatePresence>
 
       {rectPoussiere && (
-        <EffetPoussiere
-          rect={rectPoussiere}
-          couleurs={couleursPoussiere(moi)}
-          onFin={() => onSupprimer(m)}
-        />
+        <EffetPoussiere rect={rectPoussiere} couleurs={couleursPoussiere(moi)} onFin={() => onSupprimer(m)} />
       )}
 
       <ConfirmationModal

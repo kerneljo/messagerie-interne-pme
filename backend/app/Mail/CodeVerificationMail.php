@@ -12,12 +12,16 @@ class CodeVerificationMail extends Mailable
 {
     use Queueable, SerializesModels;
 
-    public function __construct(public string $code) {}
+    public function __construct(
+        public string $code,
+        public string $sujet = 'Votre code de vérification - Messagerie Interne',
+        public string $contexte = 'inscription'
+    ) {}
 
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Votre code de vérification - Messagerie Interne',
+            subject: $this->sujet,
         );
     }
 

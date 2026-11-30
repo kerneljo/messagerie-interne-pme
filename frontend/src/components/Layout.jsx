@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { MessagerieProvider } from '../MessagerieContext'
 import Sidebar from './Sidebar'
@@ -10,7 +10,9 @@ export default function Layout() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
 
-  // ✅ Pages "pleine page" : pas de header global, la page gère son propre header
+  // ✅ Ref pour le portail du Header (utilisée par les pages pour injecter du contenu)
+  const refEmplacement = useRef(null)
+
   const pleinePage =
     pathname.startsWith('/conversations') || pathname.startsWith('/canaux')
 
@@ -43,13 +45,14 @@ export default function Layout() {
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          {!pleinePage && <Header />}
+          {!pleinePage && <Header refEmplacement={refEmplacement} />}
           <main
             className={`zone-sous-nav min-h-0 flex-1 bg-slate-50 dark:bg-slate-100 ${
               pleinePage ? 'overflow-hidden' : 'overflow-y-auto'
             }`}
           >
-            <Outlet />
+            {/* On passe la ref aux pages via l'Outlet */}
+            <Outlet context={{ refEmplacement }} />
           </main>
         </div>
       </div>
