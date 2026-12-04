@@ -47,12 +47,11 @@ function chercherMentions(candidats, requete, limite = LIMITE_SUGGESTIONS) {
   const scores = []
   for (const c of candidats) {
     const nom = normaliserTexte(c.nom)
-    const mention = normaliserTexte(c.mention || c.nom)
 
     let score = -1
-    if (nom.startsWith(q) || mention.startsWith(q)) score = 100
-    else if (nom.includes(q) || mention.includes(q)) score = 50
-    else if (estSousSequence(q, nom) || estSousSequence(q, mention)) score = 20
+    if (nom.startsWith(q)) score = 100
+    else if (nom.includes(q)) score = 50
+    else if (estSousSequence(q, nom)) score = 20
 
     if (score >= 0) scores.push({ item: c, score })
   }
@@ -61,7 +60,7 @@ function chercherMentions(candidats, requete, limite = LIMITE_SUGGESTIONS) {
   return scores.slice(0, limite).map((s) => s.item)
 }
 
-/* ---------- Menu de suggestions (inline) ---------- */
+/* ---------- Menu de suggestions ---------- */
 
 function MenuMentions({ suggestions, indexActif, onSelectionner, onSurvol }) {
   const refListe = useRef(null)
@@ -107,7 +106,6 @@ function MenuMentions({ suggestions, indexActif, onSelectionner, onSurvol }) {
               </span>
             )}
             <span className="truncate font-medium">{s.nom}</span>
-            {/* Le handle n'est plus affiché ici pour ne pas montrer l'ID */}
           </button>
         </li>
       ))}
@@ -143,7 +141,6 @@ export default function ZoneSaisie({
   const [pickerCoords, setPickerCoords] = useState({ top: 0, left: 0 })
   const [mention, setMention] = useState(null)
 
-  // Détection tactile réactive
   const [estTactile, setEstTactile] = useState(
     () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
   )
@@ -155,7 +152,6 @@ export default function ZoneSaisie({
     return () => mq.removeEventListener('change', surChangement)
   }, [])
 
-  // Hauteur automatique
   useEffect(() => {
     const el = textareaRef.current
     if (!el) return
@@ -163,7 +159,6 @@ export default function ZoneSaisie({
     el.style.height = `${Math.min(el.scrollHeight, HAUTEUR_MAX_TEXTAREA)}px`
   }, [texte])
 
-  // Fermeture du picker au scroll
   useEffect(() => {
     if (!pickerOuvert) return undefined
     const surScroll = (e) => {
@@ -186,10 +181,12 @@ export default function ZoneSaisie({
   function analyserMention(valeur, curseur) {
     if (membresStables.length === 0) return null
     const avant = valeur.slice(0, curseur)
-    // Regex mis à jour pour supporter les accents
+
+    // On détecte @ en début de mot (suivi de lettres, chiffres, tirets ou underscore)
     const m = avant.match(/(?:^|\s)@([\p{L}\p{N}_-]{0,30})$/u)
     if (!m) return null
-    const debut = curseur - m[1].length - 1 // position du "@"
+
+    const debut = curseur - m[1].length - 1
     const requete = m[1]
     const suggestions = chercherMentions(membresStables, requete, LIMITE_SUGGESTIONS)
     return suggestions.length > 0
@@ -215,16 +212,19 @@ export default function ZoneSaisie({
   function insererMention(s) {
     const el = textareaRef.current
     if (!mention || !el) return
-    // Utilise s.mention (pseudo propre) au lieu de s.handle
-    const handle = s.mention ?? s.handle ?? s.nom
+
+    // ✅ SOLUTION : On insère le NOM LISIBLE. La conversion en ID se fera à l'envoi.
+    const insertion = `@${s.nom} `
+
     const avant = texte.slice(0, mention.debut)
     const apres = texte.slice(el.selectionStart ?? texte.length)
-    const insertion = `@${handle} `
     const nouveau = avant + insertion + apres
+
     if (nouveau.length > MAX_CARACTERES) return
     onTexte(nouveau)
     onFrappe?.()
     setMention(null)
+
     requestAnimationFrame(() => {
       el.focus()
       const pos = mention.debut + insertion.length
@@ -243,8 +243,7 @@ export default function ZoneSaisie({
       e.preventDefault()
       setMention({
         ...mention,
-        indexActif:
-          (mention.indexActif - 1 + mention.suggestions.length) % mention.suggestions.length,
+        indexActif: (mention.indexActif - 1 + mention.suggestions.length) % mention.suggestions.length,
       })
       return true
     }
@@ -353,18 +352,13 @@ export default function ZoneSaisie({
     })
   }
 
-  const actif =
-    peutEnvoyer && !envoi && (envoiSansContenu || texte.trim() !== '' || fichiers.length > 0)
+  const actif = peutEnvoyer && !envoi && (envoiSansContenu || texte.trim() !== '' || fichiers.length > 0)
   const compteurVisible = texte.length > MAX_CARACTERES * 0.85
 
   return (
     <div className="flex items-end gap-2">
-      {/* Zone de saisie principale */}
       <div
-        onDragOver={(e) => {
-          e.preventDefault()
-          setSurvol(true)
-        }}
+        onDragOver={(e) => { e.preventDefault(); setSurvol(true) }}
         onDragLeave={() => setSurvol(false)}
         onDrop={surDepot}
         className={`relative flex-1 rounded-[22px] border bg-papier shadow-md transition-all ${
@@ -373,7 +367,6 @@ export default function ZoneSaisie({
             : 'border-slate-300 ring-1 ring-slate-900/5 shadow-slate-900/5 focus-within:border-action-500 focus-within:ring-2 focus-within:ring-action-500/20 dark:border-slate-600 dark:ring-white/10 dark:shadow-black/30 dark:focus-within:border-action-500'
         }`}
       >
-        {/* Pièces jointes */}
         <AnimatePresence initial={false}>
           {fichiers.length > 0 && (
             <motion.ul
@@ -411,7 +404,6 @@ export default function ZoneSaisie({
           )}
         </AnimatePresence>
 
-        {/* Ligne : outils + champ (sans bouton envoi sur mobile) */}
         <div className="flex items-end gap-0.5 px-1.5 py-1.5 sm:px-2 sm:py-2">
           <label
             className={`flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200 ${FOCUS}`}
@@ -422,7 +414,6 @@ export default function ZoneSaisie({
             <input type="file" multiple accept={TYPES_ACCEPTES} onChange={surChoixFichiers} hidden />
           </label>
 
-          {/* Emoji : uniquement sur desktop */}
           {!estTactile && (
             <button
               ref={boutonEmojiRef}
@@ -442,7 +433,6 @@ export default function ZoneSaisie({
           )}
 
           <div className="relative flex-1">
-            {/* Menu de suggestions de mentions */}
             <AnimatePresence>
               {mention && (
                 <MenuMentions
@@ -479,15 +469,11 @@ export default function ZoneSaisie({
           </div>
 
           {compteurVisible && (
-            <span
-              className="mb-2 shrink-0 text-[11px] font-medium tabular-nums text-slate-500 dark:text-slate-400"
-              aria-live="polite"
-            >
+            <span className="mb-2 shrink-0 text-[11px] font-medium tabular-nums text-slate-500 dark:text-slate-400" aria-live="polite">
               {texte.length}/{MAX_CARACTERES}
             </span>
           )}
 
-          {/* Bouton envoi : uniquement sur desktop (à l'intérieur) */}
           {!estTactile && afficherEnvoi && (
             <button
               type="button"
@@ -504,11 +490,7 @@ export default function ZoneSaisie({
               }`}
             >
               {envoi ? (
-                <span
-                  className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
-                  role="status"
-                  aria-label="Envoi en cours"
-                />
+                <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" role="status" aria-label="Envoi en cours" />
               ) : (
                 <SendHorizontal className="size-4.5" aria-hidden="true" />
               )}
@@ -516,7 +498,6 @@ export default function ZoneSaisie({
           )}
         </div>
 
-        {/* Voile de dépôt */}
         <AnimatePresence>
           {survol && (
             <motion.div
@@ -532,14 +513,9 @@ export default function ZoneSaisie({
           )}
         </AnimatePresence>
 
-        {/* Sélecteur d'emojis (desktop uniquement) */}
         {!estTactile && pickerOuvert &&
           createPortal(
-            <div
-              className="fixed inset-0 z-100"
-              data-ignorer-clic-exterieur
-              onClick={() => setPickerOuvert(false)}
-            >
+            <div className="fixed inset-0 z-100" data-ignorer-clic-exterieur onClick={() => setPickerOuvert(false)}>
               <div
                 ref={pickerWrapperRef}
                 className="absolute"
@@ -553,7 +529,6 @@ export default function ZoneSaisie({
           )}
       </div>
 
-      {/* Bouton envoi : à l'extérieur sur mobile */}
       {estTactile && afficherEnvoi && (
         <button
           type="button"
@@ -570,11 +545,7 @@ export default function ZoneSaisie({
           }`}
         >
           {envoi ? (
-            <span
-              className="size-5 animate-spin rounded-full border-2 border-white/40 border-t-white"
-              role="status"
-              aria-label="Envoi en cours"
-            />
+            <span className="size-5 animate-spin rounded-full border-2 border-white/40 border-t-white" role="status" aria-label="Envoi en cours" />
           ) : (
             <SendHorizontal className="size-5" aria-hidden="true" />
           )}

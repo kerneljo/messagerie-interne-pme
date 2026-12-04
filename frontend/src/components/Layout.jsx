@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { MessagerieProvider } from '../MessagerieContext'
 import Sidebar from './Sidebar'
 import Header from './Header'
+import NotificationsTempsReel from './NotificationsTempsReel'
 
 const ROUTE_DEFAUT_MOBILE = '/conversations'
 
@@ -39,6 +40,9 @@ export default function Layout() {
 
   return (
     <MessagerieProvider>
+      {/* Écoute temps réel des notifications (son + page Notifications) : monté une seule fois */}
+      <NotificationsTempsReel />
+
       <div className="flex h-dvh bg-slate-50 text-slate-800 dark:bg-slate-100">
         <div className="h-full lg:flex">
           <Sidebar replie={sidebarRepliee} onBasculerRepli={basculerRepli} />

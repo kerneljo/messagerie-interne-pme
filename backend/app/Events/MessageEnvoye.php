@@ -18,9 +18,22 @@ class MessageEnvoye implements ShouldBroadcast
 
     public function broadcastOn(): array
     {
-        return [
+        $canaux = [
+            // 1. Canal de la conversation (pour Discussion.jsx qui affiche les messages en temps réel)
             new PrivateChannel('conversation.' . $this->message->reference_conversation),
         ];
+
+        // 2. Canal personnel de chaque participant (pour MessagerieContext qui met à jour la liste)
+        //    On exclut l'expéditeur car il a déjà son message dans Discussion.jsx.
+        $this->message->loadMissing('conversation.participants');
+
+        foreach ($this->message->conversation->participants as $p) {
+            if ($p->matricule !== $this->message->matricule_expediteur) {
+                $canaux[] = new PrivateChannel("utilisateur.{$p->matricule}");
+            }
+        }
+
+        return $canaux;
     }
 
     public function broadcastAs(): string

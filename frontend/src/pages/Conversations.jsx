@@ -37,12 +37,11 @@ export default function Conversations() {
 
   const courante = conversations.find((c) => c.reference_conversation === selection)
 
+  // ✅ On garde ce filtre pour le compteur de non-lus (mais on ne le passe plus à ListeConversations)
   const conversationsListe = useMemo(
     () => conversations.filter((c) => c.type !== 'CANAL'),
     [conversations]
   )
-
-  const totalNonLus = conversationsListe.reduce((somme, c) => somme + (c.non_lus || 0), 0)
 
   const nouvelleOuverte = new URLSearchParams(search).get('nouvelle') === '1'
   const fermerNouvelle = () => navigate({ pathname, search: '' }, { replace: true })
@@ -98,14 +97,6 @@ export default function Conversations() {
         <header className="flex h-16 shrink-0 items-center gap-2 border-b border-slate-200/70 bg-papier px-4 pt-[env(safe-area-inset-top)] md:px-5">
           <h1 className="flex min-w-0 flex-1 items-center gap-2 text-xl font-bold text-slate-900">
             <span className="truncate">Conversations</span>
-            {totalNonLus > 0 && (
-              <span
-                className="shrink-0 rounded-full bg-[#D9461A] px-2 py-0.5 text-xs font-bold text-white"
-                aria-label={`${totalNonLus} message${totalNonLus > 1 ? 's' : ''} non lu${totalNonLus > 1 ? 's' : ''}`}
-              >
-                {totalNonLus > 99 ? '99+' : totalNonLus}
-              </span>
-            )}
           </h1>
 
           {/* ✅ Icône de recherche à droite (remplace le bouton Nouvelle) */}
@@ -161,11 +152,10 @@ export default function Conversations() {
         )}
 
         <div className="min-h-0 flex-1 overflow-y-auto">
+          {/* ✅ On ne passe plus `conversations` : le composant lit le contexte directement */}
           <ListeConversations
-            conversations={conversationsListe}
             selection={selection}
             utilisateur={utilisateur}
-            chargement={!pret}
             onSelection={(ref) => navigate(`/conversations/${ref}`)}
             onSupprimer={supprimerConversation}
             rechercheExterne={recherche}

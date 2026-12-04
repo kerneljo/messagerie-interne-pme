@@ -10,6 +10,11 @@ const ANNEAU_FOCUS =
 const ITEM_BASE =
   'flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nav-accent'
 
+// Marge supplémentaire (px) de chaque côté du menu quand la barre est dépliée.
+// Augmente cette valeur pour décoller davantage le menu du bord droit.
+const MARGE_MENU = 4
+const LARGEUR_MENU_REPLIE = 240
+
 // 1. On regroupe tout sous "Paramètres"
 const LIENS_MENU = [
   { to: '/profil', libelle: 'Mon profil', icone: User },
@@ -55,7 +60,11 @@ export default function MenuCompte({ utilisateur, replie, onDeconnexion }) {
     setPos(
       replie
         ? { left: r.right + 12, bottom: window.innerHeight - r.bottom }
-        : { left: r.left, bottom: window.innerHeight - r.top + 8, width: r.width },
+        : {
+            left: r.left + MARGE_MENU,
+            bottom: window.innerHeight - r.top + 8,
+            width: r.width - MARGE_MENU * 2,
+          },
     )
     setOuvert(true)
   }
@@ -145,7 +154,14 @@ export default function MenuCompte({ utilisateur, replie, onDeconnexion }) {
             role="menu"
             aria-label="Compte"
             onKeyDown={surToucheMenu}
-            style={{ left: pos.left, bottom: pos.bottom, width: pos.width, minWidth: 240 }}
+            style={{
+              left: pos.left,
+              bottom: pos.bottom,
+              width: pos.width,
+              // Largeur minimale uniquement quand la barre est repliée :
+              // déplié, le menu ne doit pas dépasser la largeur du bouton.
+              minWidth: replie ? LARGEUR_MENU_REPLIE : undefined,
+            }}
             className="fixed z-60 rounded-xl bg-nav-800 p-2 shadow-xl ring-1 ring-white/10"
           >
             {/* Liste des liens - On attaque directement, sans en-tête redondant */}

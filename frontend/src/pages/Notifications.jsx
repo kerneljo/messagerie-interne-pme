@@ -115,12 +115,31 @@ export default function Notifications() {
 
   useEffect(() => { charger() }, [charger])
 
+  // Filet de sécurité : rechargement périodique si le temps réel est coupé
   useEffect(() => {
     const actualiser = () => { if (document.visibilityState === 'visible') charger({ silencieux: true }) }
     const timer = setInterval(actualiser, INTERVALLE_ACTUALISATION)
     document.addEventListener('visibilitychange', actualiser)
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', actualiser) }
   }, [charger])
+
+  // Temps réel : le hook (monté une fois dans le layout) émet 'notification:nouvelle'.
+  // Nouvelle notification → ajoutée en tête ; notification regroupée → remplace la ligne existante.
+  useEffect(() => {
+    function surNouvelle(e) {
+      const n = e.detail
+      if (!n?.reference_notification) return
+      setToutes((actuels) => {
+        const i = actuels.findIndex((x) => x.reference_notification === n.reference_notification)
+        if (i === -1) return [n, ...actuels]
+        const copie = [...actuels]
+        copie[i] = { ...copie[i], ...n }
+        return copie
+      })
+    }
+    window.addEventListener('notification:nouvelle', surNouvelle)
+    return () => window.removeEventListener('notification:nouvelle', surNouvelle)
+  }, [])
 
   useEffect(() => { setLimite(TAILLE_PAGE) }, [onglet, recherche, nonLuesSeulement])
 

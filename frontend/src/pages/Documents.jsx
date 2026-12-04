@@ -783,7 +783,7 @@ export default function Documents() {
                 </div>
               </>
             ) : documents.length === 0 ? (
-              <div className="flex min-h-[300px] flex-col items-center justify-center px-6 text-center sm:min-h-[400px]">
+              <div className="flex min-h-75 flex-col items-center justify-center px-6 text-center sm:min-h-100">
                 <div className="flex size-16 items-center justify-center rounded-full bg-slate-200 text-slate-500">
                   <FolderOpen className="size-8" aria-hidden="true" />
                 </div>

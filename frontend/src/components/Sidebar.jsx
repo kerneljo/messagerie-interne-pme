@@ -2,13 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import {
-  ChevronLeft,
-  ChevronRight,
   Contact,
   FolderOpen,
   Hash,
   LayoutDashboard,
   MessageCircle,
+  PanelLeftClose,
+  PanelLeftOpen,
   Shapes,
   ShieldCheck,
   Star,
@@ -151,13 +151,6 @@ function Entree({ entree, actif, valeur = 0, replie }) {
             : 'font-medium text-white/70 hover:bg-white/5 hover:text-white'
         }`}
       >
-        {actif && (
-          <span
-            className="absolute left-0 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-nav-accent"
-            aria-hidden="true"
-          />
-        )}
-
         <Icone
           className={`size-5 shrink-0 transition-colors ${actif ? 'text-nav-accent' : ''}`}
           aria-hidden="true"
@@ -360,7 +353,7 @@ export default function Sidebar({ replie: repliePrefere, onBasculerRepli }) {
         aria-label="Navigation principale"
       >
         {/* ===== En-tête ===== */}
-        <div className={`flex items-center ${replie ? 'justify-center pt-5' : 'gap-2 pl-4 pt-6'}`}>
+        <div className={`flex items-center ${replie ? 'justify-center pt-5' : 'gap-2 pl-4 pr-3 pt-6'}`}>
           {!replie && (
             <>
               <img
@@ -378,17 +371,15 @@ export default function Sidebar({ replie: repliePrefere, onBasculerRepli }) {
           <button
             type="button"
             onClick={onBasculerRepli}
-            className={`flex h-9 shrink-0 items-center justify-center bg-white/10 text-white/80 transition-colors duration-200 hover:bg-white/20 hover:text-white ${
-              replie ? 'size-9 rounded-full' : 'w-11 rounded-l-full'
-            } ${ANNEAU_FOCUS}`}
+            className={`flex size-9 shrink-0 items-center justify-center rounded-lg text-white/55 transition-colors duration-200 hover:bg-white/10 hover:text-white ${ANNEAU_FOCUS}`}
             aria-label={replie ? 'Déplier le menu' : 'Replier le menu'}
             aria-expanded={!replie}
             title={replie ? 'Déplier (Ctrl + B)' : 'Replier (Ctrl + B)'}
           >
             {replie ? (
-              <ChevronRight className="size-5" strokeWidth={2.5} aria-hidden="true" />
+              <PanelLeftOpen className="size-5" aria-hidden="true" />
             ) : (
-              <ChevronLeft className="size-5" strokeWidth={2.5} aria-hidden="true" />
+              <PanelLeftClose className="size-5" aria-hidden="true" />
             )}
           </button>
         </div>

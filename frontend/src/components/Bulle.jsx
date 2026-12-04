@@ -47,27 +47,27 @@ function couleursPoussiere(moi) {
 }
 
 /* ============================================================
-   Composant pour parser et afficher les mentions
+   Composant pour parser et afficher les mentions @[id:X]
    ============================================================ */
 function TexteAvecMentions({ texte, moi, participants = [] }) {
   if (!texte) return null
 
-  const regex = /@([\p{L}\p{N}_-]+)/gu
+  // ✅ Regex pour capturer le tag @[id:123]
+  const regex = /@\[id:(\d+)\]/g
   const morceaux = texte.split(regex)
 
   return (
     <>
       {morceaux.map((morceau, i) => {
         if (i % 2 === 1) {
-          // morceau = "Carla_Randria"
-          // On cherche le participant correspondant pour récupérer son matricule (l'ID)
-          const participant = participants.find((p) => {
-            const pseudo = p.prenom ? `${p.prenom}${p.nom ? '_' + p.nom : ''}`.replace(/\s+/g, '') : ''
-            return pseudo.toLowerCase() === morceau.toLowerCase() || p.prenom?.toLowerCase() === morceau.toLowerCase()
-          })
+          // C'est un ID (ex: "4")
+          const id = morceau
 
-          // Lien cliquable : si on a trouvé l'ID (matricule), on l'utilise. Sinon on met le pseudo par défaut.
-          const urlProfil = participant ? `/utilisateurs/${participant.matricule ?? participant.id}` : `/utilisateurs/${morceau}`
+          // On cherche le participant correspondant pour afficher son nom
+          const participant = participants.find((p) => String(p.matricule ?? p.id) === id)
+          const nomAffiche = participant
+            ? `${participant.prenom}${participant.nom ? ' ' + participant.nom : ''}`
+            : `Utilisateur ${id}`
 
           const couleurMention = moi
             ? 'text-blue-700 hover:text-blue-900 hover:underline'
@@ -76,11 +76,11 @@ function TexteAvecMentions({ texte, moi, participants = [] }) {
           return (
             <Link
               key={i}
-              to={urlProfil}
+              to={`/utilisateurs/${id}`}
               className={`font-medium transition-colors ${couleurMention}`}
               onClick={(e) => e.stopPropagation()}
             >
-              @{morceau}
+              @{nomAffiche}
             </Link>
           )
         }
@@ -502,8 +502,7 @@ export default function Bulle({
             )}
 
             {contenu && (
-              <p className="whitespace-pre-wrap text-[15px] leading-relaxed [overflow-wrap:anywhere]">
-                {/* ✅ On passe les participants pour retrouver l'ID de la personne mentionnée */}
+              <p className="whitespace-pre-wrap text-[15px] leading-relaxed wrap-anywhere">
                 <TexteAvecMentions texte={m.contenu} moi={moi} participants={conversation.participants} />
                 {metaDansTexte && (
                   <span aria-hidden="true" className="inline-block h-0 align-bottom" style={{ width: largeurReservee }} />

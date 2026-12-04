@@ -3,22 +3,17 @@ import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  AlertTriangle, Hash, MessageSquare, MoreVertical, PenSquare, Plus, Shapes,
+  AlertTriangle, Hash, MessageSquare, MoreVertical, PenSquare, Plus,
   Star, Trash2, Users, X,
 } from 'lucide-react'
 import { useMessagerie } from '../MessagerieContext'
 import useFavoris from '../hooks/useFavoris'
-import { heureCourte } from '../utils'
+import { heureCourte, mentionsEnTexte } from '../utils'
 import { Avatar } from './ui'
 
 const FOCUS =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action-600'
 
-/* Filtres : chaque filtre est exclusif. "nonLus" est un filtre
-   à part entière, comme les groupes et les canaux.
-   - types : null → pas de contrainte de type
-   - nonLusUniquement : true → ne garde que les conversations avec non_lus > 0
-   - exclureNonLus : true → retire les conversations non lues */
 const FILTRES = [
   { id: 'tous', libelle: 'Tous', types: null, nonLusUniquement: false, exclureNonLus: false },
   { id: 'nonLus', libelle: 'Non lus', types: null, nonLusUniquement: true, exclureNonLus: false },
@@ -109,7 +104,8 @@ function AvatarConversation({ c, autre }) {
 }
 
 function Ligne({ c, utilisateur, actif, onSelection, onMenu }) {
-  const apercu = c.dernier_message ?? (c.derniere_activite ? 'Pièce jointe' : 'Aucun message')
+  const apercuBrut = c.dernier_message ?? (c.derniere_activite ? 'Pièce jointe' : 'Aucun message')
+  const apercu = mentionsEnTexte(apercuBrut, c.participants ?? [])
   const autre = c.participants?.find((p) => p.matricule !== utilisateur?.matricule)
   const estMoi = String(c.dernier_message_expediteur) === String(utilisateur?.matricule)
   const nonLus = c.non_lus > 0
@@ -125,10 +121,6 @@ function Ligne({ c, utilisateur, actif, onSelection, onMenu }) {
           actif ? 'bg-blue-50' : 'hover:bg-slate-100'
         }`}
       >
-        {actif && (
-          <span aria-hidden="true" className="absolute inset-y-3 left-1 w-1 rounded-full bg-action-600" />
-        )}
-
         <AvatarConversation c={c} autre={autre} />
 
         <div className="min-w-0 flex-1 pr-6">
@@ -187,15 +179,15 @@ function EnTetePeriode({ children, icone }) {
 }
 
 export default function ListeConversations({
-  conversations = [],
+  // ❌ Plus de prop "conversations" — on lit directement le contexte
   selection = null,
   onSelection = () => {},
   utilisateur,
-  chargement = false,
   onSupprimer,
   rechercheExterne = '',
 }) {
-  const { canaux } = useMessagerie()
+  // ✅ On lit TOUT depuis le contexte : ça force le re-render dès qu'il change
+  const { conversations, pret, canaux } = useMessagerie()
   const { favoris, estFavori, basculer } = useFavoris(utilisateur?.matricule)
 
   const [filtre, setFiltre] = useState('tous')
@@ -216,8 +208,6 @@ export default function ListeConversations({
     }
   }, [menuOuvert])
 
-  // Menu de création : se ferme au clic extérieur et avec Échap.
-  // creationRef entoure le bouton ET le menu : un appui sur le menu n'est pas « extérieur ».
   useEffect(() => {
     if (!creationOuverte) return undefined
     const surClic = (e) => {
@@ -234,10 +224,11 @@ export default function ListeConversations({
     }
   }, [creationOuverte])
 
+  // ✅ On combine conversations ET canaux (comme avant, mais depuis le contexte)
   const toutes = useMemo(() => {
     const vus = new Set()
     const liste = []
-    for (const c of [...conversations, ...(canaux ?? []).map((x) => ({ type: 'CANAL', ...x }))]) {
+    for (const c of [...conversations, ...(canaux ?? [])]) {
       if (vus.has(c.reference_conversation)) continue
       vus.add(c.reference_conversation)
       liste.push(c)
@@ -245,8 +236,6 @@ export default function ListeConversations({
     return liste
   }, [conversations, canaux])
 
-  /* Compteur de non-lus par filtre (uniquement pour les filtres qui ont des types).
-     Pour "tous" et "nonLus", on n'affiche pas de badge car ça n'aurait pas de sens. */
   const nonLusParFiltre = useMemo(() => {
     const r = {}
     for (const f of FILTRES) {
@@ -259,17 +248,13 @@ export default function ListeConversations({
     return r
   }, [toutes])
 
-  /* Filtrage : le filtre actif est exclusif (pas de combinaison avec "Non lus"). */
   const visibles = useMemo(() => {
     const q = rechercheExterne.trim().toLowerCase()
     const f = FILTRES.find((x) => x.id === filtre) ?? FILTRES[0]
     return toutes.filter((c) => {
-      // Contrainte de type (groupes, canaux)
       if (f.types && !f.types.includes(c.type)) return false
-      // Contrainte non-lus
       if (f.nonLusUniquement && !(c.non_lus > 0)) return false
       if (f.exclureNonLus && c.non_lus > 0) return false
-      // Recherche
       return !q || nomAffiche(c).toLowerCase().includes(q)
     })
   }, [toutes, rechercheExterne, filtre])
@@ -284,7 +269,7 @@ export default function ListeConversations({
     [visibles, idsEpingles],
   )
 
-  const afficherSquelette = chargement && toutes.length === 0
+  const afficherSquelette = !pret && toutes.length === 0
   const filtreActif = rechercheExterne.trim() !== '' || filtre !== 'tous'
 
   const ouvrirMenu = (e, conversation, estClicDroit = false) => {
@@ -340,7 +325,6 @@ export default function ListeConversations({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="px-3 pb-2 pt-3">
-        {/* Filtres : exclusifs, "Non lus" est un filtre à part entière */}
         <div
           className="defilement-fin flex gap-1.5 overflow-x-auto pb-1"
           role="group"
@@ -419,9 +403,6 @@ export default function ListeConversations({
         ))}
       </div>
 
-      {/* Création rapide (mobile uniquement). Le bouton et son menu partagent le même
-          conteneur : sinon un appui sur le menu serait pris pour un clic à l'extérieur
-          et le fermerait avant que le lien ne reçoive le clic. */}
       <div
         ref={creationRef}
         className="fixed bottom-[calc(88px+env(safe-area-inset-bottom))] right-4 z-40 md:hidden"
@@ -463,7 +444,6 @@ export default function ListeConversations({
         </button>
       </div>
 
-      {/* Menu contextuel */}
       {menuOuvert && conversationDuMenu && createPortal(
         <div
           ref={menuRef}
@@ -509,7 +489,6 @@ export default function ListeConversations({
         document.body
       )}
 
-      {/* Modale de confirmation */}
       <AnimatePresence>
         {conversationASupprimer && (
           <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4">

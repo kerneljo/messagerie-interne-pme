@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\MessageModifie;
 use App\Models\Message;
 use App\Models\Reaction;
 use Illuminate\Http\JsonResponse;
@@ -67,9 +68,16 @@ class ReactionController extends Controller
             ]);
         }
 
+        // ✅ 1. On recharge le message avec ses relations pour le diffuser proprement
+        $message->load(['expediteur', 'fichiers', 'parent.expediteur']);
+        $message->loadCount('lecteurs');
+
+        // ✅ 2. On diffuse l'événement à tous les participants
+        broadcast(new MessageModifie($message))->toOthers();
+
         return response()->json([
             'action' => $action,
-            'reactions' => $this->agreger($message->fresh()),
+            'reactions' => $this->agreger($message),
         ]);
     }
 

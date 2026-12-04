@@ -3,12 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Events\MessageEnvoye;
+use App\Events\MessageLu;      // ✅ Ajouté
+use App\Events\MessageSupprime; // ✅ Ajouté
 use App\Events\UtilisateurEcrit;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Notification;
-use App\Models\Utilisateur;
 use App\Support\Audit;
+use App\Support\NotificationsMessage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -116,66 +118,12 @@ class MessageController extends Controller
             Audit::log('ENVOI_FICHIER', $u->matricule, "fichier #{$f->reference_fichier} ({$f->nom_original}) dans message #{$message->reference_message}");
         }
 
-        // Notifications : mentions et messages directs
-
-        // 1. Les mentions (Priorité absolue)
-        if ($contenu !== '' && preg_match_all('/@([\wÀ-ÿ]+(?:\s+[\wÀ-ÿ]+)*)/', $contenu, $matches)) {
-            foreach ($matches[1] as $nomComplet) {
-                $mentionne = Utilisateur::whereRaw(
-                    "CONCAT(prenom, ' ', nom) = ?", [trim($nomComplet)]
-                )->first();
-
-                $estParticipant = $mentionne && $conversation->participants()
-                    ->where('participant.matricule', $mentionne->matricule)
-                    ->exists();
-
-                if ($estParticipant && $mentionne->matricule !== $u->matricule) {
-                    $existe = Notification::where('matricule_destinataire', $mentionne->matricule)
-                        ->where('reference_message', $message->reference_message)
-                        ->exists();
-
-                    if (! $existe) {
-                        $contexte = $conversation->type === 'DIRECT' ? '' : " dans {$conversation->titre}";
-
-                        Notification::create([
-                            'matricule_destinataire' => $mentionne->matricule,
-                            'type' => 'mention',
-                            'reference_message' => $message->reference_message,
-                            'reference_conversation' => $conversation->reference_conversation,
-                            'extrait' => Str::limit(trim($u->prenom . ' ' . $u->nom) . " vous a mentionné{$contexte} : « " . Str::limit($contenu, 100) . " »", 250),
-                            'est_lue' => false,
-                            'date_creation' => now(),
-                        ]);
-                    }
-                }
-            }
-        }
-
-        // 2. Le message Direct (uniquement si c'est une conversation privée)
-        if ($conversation->type === 'DIRECT') {
-            $autreParticipant = $conversation->participants()
-                ->where('participant.matricule', '!=', $u->matricule)
-                ->first();
-
-            if ($autreParticipant) {
-                $dejaNotifie = Notification::where('matricule_destinataire', $autreParticipant->matricule)
-                    ->where('reference_message', $message->reference_message)
-                    ->exists();
-
-                if (!$dejaNotifie) {
-                    $apercu = $contenu !== '' ? "« " . Str::limit($contenu, 100) . " »" : "une pièce jointe";
-
-                    Notification::create([
-                        'matricule_destinataire' => $autreParticipant->matricule,
-                        'type' => 'message',
-                        'reference_message' => $message->reference_message,
-                        'reference_conversation' => $conversation->reference_conversation,
-                        'extrait' => Str::limit("{$u->prenom} {$u->nom} : {$apercu}", 250),
-                        'est_lue' => false,
-                        'date_creation' => now(),
-                    ]);
-                }
-            }
+        // Notifications (mentions, réponses, messages) : toute la logique est dans le service.
+        // Une erreur ici ne doit jamais faire échouer l'envoi du message.
+        try {
+            NotificationsMessage::envoyer($message, $conversation, $u);
+        } catch (\Throwable $e) {
+            report($e);
         }
 
         broadcast(new MessageEnvoye($message))->toOthers();
@@ -190,8 +138,9 @@ class MessageController extends Controller
         $data = $request->validate(['contenu' => ['required', 'string', 'max:5000']]);
 
         if ($data['contenu'] !== $message->contenu) {
+            $ancienContenu = $message->contenu;
+
             DB::transaction(function () use ($message, $data) {
-                // L'ancien contenu est conservé : consultable par les participants
                 DB::table('historique_message')->insert([
                     'reference_message' => $message->reference_message,
                     'contenu' => $message->contenu,
@@ -202,13 +151,20 @@ class MessageController extends Controller
             });
 
             Audit::log('MODIF_MESSAGE', $request->user()->matricule, "message #{$message->reference_message}");
+
+            try {
+                NotificationsMessage::mentionsAjoutees($message, $ancienContenu, $request->user());
+            } catch (\Throwable $e) {
+                report($e);
+            }
         }
 
         $message->load(['expediteur', 'fichiers', 'parent.expediteur']);
         $message->loadCount('lecteurs');
-
+        broadcast(new \App\Events\MessageModifie($message))->toOthers();
         return response()->json(self::presenter($message));
     }
+
 
     public function destroy(Request $request, Message $message): JsonResponse
     {
@@ -217,6 +173,23 @@ class MessageController extends Controller
         $message->update(['est_supprime' => true]);
 
         Audit::log('SUPPR_MESSAGE', $request->user()->matricule, "message #{$message->reference_message}");
+
+        // 1. Diffuser la suppression à tous ceux qui ont la conversation ouverte
+        broadcast(new MessageSupprime(
+            $message->reference_message,
+            $message->reference_conversation
+        ))->toOthers();
+
+        // 2. Diffuser sur les canaux personnels pour que la liste se mette à jour (aperçu)
+        $message->loadMissing('conversation.participants');
+        foreach ($message->conversation->participants as $p) {
+            if ($p->matricule !== $request->user()->matricule) {
+                broadcast(new MessageSupprime(
+                    $message->reference_message,
+                    $message->reference_conversation
+                ));
+            }
+        }
 
         return response()->json(['message' => 'Message supprime.']);
     }
@@ -235,7 +208,19 @@ class MessageController extends Controller
             DB::table('lecture_message')->insertOrIgnore(
                 $ids->map(fn ($id) => ['reference_message' => $id, 'matricule' => $u->matricule])->all()
             );
+
+            // 3. Diffuser le "lu" aux autres participants de la conversation (une seule fois)
+            broadcast(new MessageLu(
+                $conversation->reference_conversation,
+                $u->matricule
+            ))->toOthers();
         }
+
+        // Ouvrir la conversation = les notifications de cette conversation sont vues
+        Notification::where('matricule_destinataire', $u->matricule)
+            ->where('reference_conversation', $conversation->reference_conversation)
+            ->where('est_lue', false)
+            ->update(['est_lue' => true, 'date_lecture' => now()]);
 
         return response()->json(['marques' => $ids->count()]);
     }

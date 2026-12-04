@@ -58,3 +58,59 @@ export function couleurAvatar(graine) {
   for (const c of String(graine)) somme += c.charCodeAt(0)
   return COULEURS[somme % COULEURS.length]
 }
+
+/* ============================================================
+   Mentions : les messages stockent @[id:123] en base.
+   ============================================================ */
+
+const RE_MENTION = /@\[id:(\d+)\]/g
+
+/**
+ * Remplace @[id:4] par @Prénom Nom (affichage seul, texte brut).
+ * Pour les aperçus : liste des conversations, bandeau de réponse,
+ * message cité, recherche.
+ */
+export function mentionsEnTexte(texte, participants = []) {
+  if (!texte) return texte
+  return texte.replace(RE_MENTION, (_, id) => {
+    const p = participants.find((x) => String(x.matricule ?? x.id) === id)
+    return p
+      ? `@${p.prenom}${p.nom ? ' ' + p.nom : ''}`
+      : `@Utilisateur ${id}`
+  })
+}
+
+/**
+ * Remplace @[id:4] par @Prénom Nom.
+ * Pour pré-remplir le textarea lors de la modification d'un message.
+ */
+export function mentionsVersSaisie(texte, membres = []) {
+  if (!texte) return texte
+  return texte.replace(RE_MENTION, (match, id) => {
+    const m = membres.find((x) => String(x.id) === id)
+    return m ? `@${m.nom}` : match
+  })
+}
+
+/**
+ * Transforme @Prénom Nom en @[id:X] pour l'envoi au serveur.
+ * On trie les membres par longueur de nom décroissante pour que "@Carla Randria"
+ * soit remplacé en entier et non juste "@Carla".
+ */
+export function mentionsVersId(texte, membres = []) {
+  if (!texte || !membres || membres.length === 0) return texte
+
+  let resultat = texte
+  const tries = [...membres].sort((a, b) => (b.nom?.length ?? 0) - (a.nom?.length ?? 0))
+
+  for (const m of tries) {
+    if (!m.nom) continue
+    // Échappe les caractères spéciaux du nom pour la regex
+    const nomEchappe = m.nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    // On s'assure que le nom est suivi d'un espace ou d'une ponctuation
+    const regex = new RegExp(`@${nomEchappe}(?=\\s|$|[.,!?;:])`, 'g')
+    resultat = resultat.replace(regex, `@[id:${m.id}]`)
+  }
+
+  return resultat
+}

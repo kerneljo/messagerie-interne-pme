@@ -10,7 +10,6 @@ import api from '../api'
 import { useAuth } from '../AuthContext'
 import useConversationTempsReel from '../conversationTempsReel'
 import useSignalerFrappe from '../signalerFrappe'
-import { libelleJour, messageErreur } from '../utils'
 import { Avatar, Bouton } from './ui'
 import EmojiPicker, { LARGEUR_PICKER, HAUTEUR_PICKER } from './EmojiPicker'
 import Bulle, { BulleAnimee } from './Bulle'
@@ -19,6 +18,13 @@ import NotificationsMenu from './NotificationsMenu'
 import ParametresGroupe from './ParametresGroupe'
 import ParametresCanal from './ParametresCanal'
 import ZoneSaisie from './ZoneSaisie'
+import {
+  libelleJour,
+  messageErreur,
+  mentionsEnTexte,
+  mentionsVersSaisie,
+  mentionsVersId,
+} from '../utils'
 
 const MAX_REACTIONS_PAR_USER = 3
 const DELAI_GROUPE_MS = 5 * 60 * 1000
@@ -174,36 +180,77 @@ export default function Discussion({ conversation, onLu, onRetour }) {
     },
     utilisateur.matricule,
   )
+  // ✅ Écoute des événements temps réel de la conversation
+  useEffect(() => {
+    if (!window.Echo || !ref) return
+
+    const canal = window.Echo.private(`conversation.${ref}`)
+
+    // 1. Suppression d'un message
+    const surSuppression = (e) => {
+      setMessages((actuels) =>
+        actuels.filter((m) => m.reference_message !== e.reference_message)
+      )
+    }
+
+    // 2. Message lu (quand l'autre personne ouvre la conversation)
+    const surLu = (e) => {
+      if (e.matricule_lecteur === utilisateur.matricule) return
+      setMessages((actuels) =>
+        actuels.map((m) => {
+          if (m.expediteur?.matricule === utilisateur.matricule) {
+            return { ...m, nb_lecteurs: (m.nb_lecteurs || 0) + 1 }
+          }
+          return m
+        })
+      )
+    }
+
+    // 3. Message modifié (texte ou réaction)
+    const surModification = (e) => {
+      setMessages((actuels) =>
+        actuels.map((m) =>
+          m.reference_message === e.message.reference_message
+            ? e.message
+            : m
+        )
+      )
+    }
+
+    canal.listen('.MessageSupprime', surSuppression)
+    canal.listen('.MessageLu', surLu)
+    canal.listen('.MessageModifie', surModification)
+
+    return () => {
+      canal.stopListening('.MessageSupprime', surSuppression)
+      canal.stopListening('.MessageLu', surLu)
+      canal.stopListening('.MessageModifie', surModification)
+    }
+  }, [ref, utilisateur.matricule])
 
   const signalerFrappe = useSignalerFrappe(ref)
 
   const q = normaliser(requete.trim())
 
   const resultats = useMemo(
-    () => (q ? messages.filter((m) => normaliser(m.contenu).includes(q)).map((m) => m.reference_message) : []),
-    [messages, q],
+    () => (q
+      ? messages
+          .filter((m) => normaliser(mentionsEnTexte(m.contenu, conversation.participants)).includes(q))
+          .map((m) => m.reference_message)
+      : []),
+    [messages, q, conversation.participants],
   )
   const ensembleResultats = useMemo(() => new Set(resultats), [resultats])
   const position = resultats.length > 0 ? Math.min(decalage, resultats.length - 1) : 0
   const courant = resultats.length > 0 ? resultats[resultats.length - 1 - position] : null
 
-  // ✅ NOUVEAU : Mappage propre des membres pour la saisie intelligente
+  // ✅ Mappage propre des membres pour la saisie intelligente
   const membresMention = useMemo(() => {
     const source = conversation.participants ?? []
     return source.map((p) => {
-      // On crée un pseudo propre sans espace pour l'insertion
-      const pseudo = p.prenom
-        ? `${p.prenom}${p.nom ? '_' + p.nom : ''}`.replace(/\s+/g, '')
-        : (p.matricule ?? '')
-
       return {
         id: p.matricule ?? p.id,
-        // Nom complet affiché en gras
         nom: p.prenom ? `${p.prenom}${p.nom ? ' ' + p.nom : ''}` : (p.nom ?? p.matricule ?? ''),
-        // On ne met rien dans handle pour ne pas afficher l'ID/matricule
-        handle: null,
-        // Ce qui sera inséré au clic (ex: @Bob_Rasoa)
-        mention: pseudo,
         avatar: p.photo_url ?? null,
       }
     })
@@ -353,12 +400,15 @@ export default function Discussion({ conversation, onLu, onRetour }) {
     setEnvoi(true)
     setErreur('')
     try {
+      // ✅ Convertit @Carla Randria -> @[id:4] juste avant l'envoi au serveur
+      const contenuServeur = mentionsVersId(contenu, membresMention)
+
       if (edition) {
-        await api.patch(`/api/messages/${edition.reference_message}`, { contenu })
+        await api.patch(`/api/messages/${edition.reference_message}`, { contenu: contenuServeur })
         setEdition(null)
       } else {
         const donnees = new FormData()
-        if (contenu) donnees.append('contenu', contenu)
+        if (contenuServeur) donnees.append('contenu', contenuServeur)
         if (reponseA) donnees.append('reference_message_parent', reponseA.reference_message)
         fichiers.forEach((f) => donnees.append('fichiers[]', f))
         await api.post(`/api/conversations/${ref}/messages`, donnees)
@@ -393,7 +443,8 @@ export default function Discussion({ conversation, onLu, onRetour }) {
     setEdition(m)
     setReponseA(null)
     setFichiers([])
-    setTexte(m.contenu ?? '')
+    // ✅ Convertit @[id:4] -> @Carla Randria pour l'affichage dans le textarea
+    setTexte(mentionsVersSaisie(m.contenu ?? '', membresMention))
     requestAnimationFrame(() => textareaRef.current?.focus())
   }
 
@@ -847,7 +898,10 @@ export default function Discussion({ conversation, onLu, onRetour }) {
                 <span className="min-w-0 flex-1 truncate font-medium">
                   {edition
                     ? 'Modification du message'
-                    : `Réponse à ${reponseA.expediteur?.prenom ?? ''} : ${(reponseA.contenu ?? 'pièce jointe').slice(0, 60)}`}
+                    : `Réponse à ${reponseA.expediteur?.prenom ?? ''} : ${mentionsEnTexte(
+                        reponseA.contenu ?? 'pièce jointe',
+                        conversation.participants,
+                      ).slice(0, 60)}`}
                 </span>
                 <button
                   type="button"
@@ -869,7 +923,7 @@ export default function Discussion({ conversation, onLu, onRetour }) {
               onErreur={setErreur}
               onFrappe={signalerFrappe}
               envoi={envoi}
-              membres={membresMention} // ✅ Ajout de la prop membres
+              membres={membresMention}
               placeholder={edition ? 'Modifiez votre message…' : 'Écrivez un message…'}
             />
           </div>

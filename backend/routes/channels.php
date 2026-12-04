@@ -12,6 +12,11 @@ Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
     return (int) $user->matricule === (int) $id;
 });
 
+// Notifications en temps réel : chaque utilisateur n'écoute que son propre canal
+Broadcast::channel('utilisateur.{matricule}', function ($user, $matricule) {
+    return (int) $user->matricule === (int) $matricule;
+});
+
 // Canal d'une conversation : seuls les participants peuvent écouter
 Broadcast::channel('conversation.{reference}', function ($user, $reference) {
     return \DB::table('participant')
